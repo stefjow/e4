@@ -1,0 +1,17 @@
+land fraction (area weighted): 0.288
+standard ISEA orientation, distance of each vertex to land (km): [  13   16   17  164  212  215  789  995 1045 1306 1313 1718]
+Fuller Dymaxion orientation (check), distance to land (km): [  29   34   78   89  312  368  489  560  823 1110 1353 2006]
+best orientation: VERT0_LAT=32.897875 VERT0_LON=17.200689 VERT0_AZ=15.320870
+distance of each vertex to land (km): [ 197  197  292  297  305  439  636  681  861 1577 1686 1721]
+    32.898    17.201     197 km
+    75.287   128.689     197 km
+    40.953   -64.529     305 km
+   -13.088   -28.595     861 km
+   -27.368    38.035     439 km
+    16.141    85.653     297 km
+    27.368  -141.965    1577 km
+   -16.141   -94.347    1721 km
+   -75.287   -51.311     292 km
+   -40.953   115.471     681 km
+    13.088   151.405     636 km
+   -32.898  -162.799    1686 km

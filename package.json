@@ -1,0 +1,24 @@
+{
+  "name": "e4-js",
+  "version": "0.1.0",
+  "description": "E4: an exactly equal-area hexagonal discrete global grid with round cells",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/e4.ts"
+  },
+  "scripts": {
+    "test": "node test/compare.ts && node test/hierarchy.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "build": "node demo/build.mjs",
+    "serve": "python3 -m http.server --bind 127.0.0.1 8765 --directory demo/dist"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "a5-js": "^1.0.0",
+    "maplibre-gl": "^6.23.0"
+  }
+}

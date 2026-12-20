@@ -1,0 +1,3 @@
+18837 cells, 867s, grid has 163842 cells, nominal area 3113.16 km2
+eqgrid res 7 deg2_p4.npy     n= 18837  area mean    3113.19 km2  min/max 0.9998/1.0000  |  elong median 1.156 p90 1.191 max 1.208  |  IPQ median 0.900 p10 0.897
+pentagons sampled: 0 []

@@ -1,0 +1,33 @@
+"""Reference vectors for the TypeScript port (web/test/reference.json)."""
+import json
+from pathlib import Path
+import numpy as np
+from e4 import Projection, Flow, HexGrid, VERTS, FACES, VERT0_LAT, VERT0_LON, VERT0_AZ
+
+HERE = Path(__file__).parent
+coef = np.load(HERE / 'fits/deg2_p4.npy')
+proj = Projection(Flow(coef, steps=4))
+rng = np.random.default_rng(99)
+v = rng.normal(size=(500, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
+face, xy = proj.forward(v)
+back = proj.inverse(face, xy)
+ref = dict(orientation=[VERT0_LAT, VERT0_LON, VERT0_AZ], flow=coef.tolist(), steps=4,
+           verts=VERTS.tolist(), faces=FACES.tolist(),
+           points=v.tolist(), face=face.tolist(), xy=xy.tolist(), back=back.tolist(), cells={}, rings={})
+for res in (3, 9, 15):
+    g = HexGrid(proj, res)
+    f, lat, c = g.point_to_cell(v)
+    ref['cells'][res] = dict(face=f.tolist(), lat=lat.tolist(), center=c.tolist())
+g = HexGrid(proj, 6)
+_, lat, c = g.point_to_cell(v[:25])
+ref['rings']['6'] = [g.boundary(cc, dens=1).tolist() for cc in c]
+ref['rings']['6d3'] = [g.boundary(cc, dens=3).tolist() for cc in c[:10]]
+_, ce, _ = None, None, None
+# a cell on a face edge and one next to a vertex, dense
+from e4 import from_bary
+cedge = proj.inverse(np.array([0, 5, 7]), from_bary(np.array([[0, 20, 44], [3, 0, 61], [63, 1, 0]]) / 64.0))
+ref['rings']['6edge_d3'] = [g.boundary(cc, dens=3).tolist() for cc in cedge]
+_, _, cv = g.point_to_cell(VERTS[:2])
+ref['rings']['6pent'] = [g.boundary(cc, dens=1).tolist() for cc in cv]
+json.dump(ref, open(HERE.parent / 'test/reference.json', 'w'))
+print('ok', len(ref['rings']['6']))

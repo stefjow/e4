@@ -1,0 +1,15 @@
+{
+  "name": "measure",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "a5-js": "^1.0.0",
+    "h3-js": "^4.5.0"
+  }
+}

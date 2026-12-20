@@ -1,0 +1,13 @@
+start (plain ISEA): ratio median 1.1665 p90 1.2861 max 1.3499 | det range 8.269933..8.269934
+  iter 10  obj 0.15095  (160s)
+  iter 20  obj 0.14495  (210s)
+  iter 30  obj 0.14335  (255s)
+  iter 40  obj 0.14298  (301s)
+  iter 50  obj 0.14279  (342s)
+  iter 60  obj 0.14276  (385s)
+  iter 70  obj 0.14251  (428s)
+  iter 80  obj 0.14242  (467s)
+  iter 90  obj 0.14229  (509s)
+  iter 100  obj 0.14227  (550s)
+  iter 110  obj 0.14223  (591s)
+  iter 120  obj 0.14221  (629s)

@@ -1,0 +1,18 @@
+start (plain ISEA): ratio median 1.1665 p90 1.2861 max 1.3499 | det range 8.269933..8.269934
+  iter 10  obj 0.14422  (52s)
+  iter 20  obj 0.14293  (64s)
+  iter 30  obj 0.14265  (79s)
+  iter 40  obj 0.14248  (94s)
+  iter 50  obj 0.14237  (108s)
+  iter 60  obj 0.14227  (123s)
+  iter 70  obj 0.14223  (137s)
+  iter 80  obj 0.14217  (151s)
+  iter 90  obj 0.14212  (167s)
+  iter 100  obj 0.14211  (185s)
+  iter 110  obj 0.14209  (199s)
+  iter 120  obj 0.14207  (214s)
+  iter 130  obj 0.14206  (230s)
+  iter 140  obj 0.14206  (248s)
+  iter 150  obj 0.14206  (278s)
+CONVERGENCE: RELATIVE REDUCTION OF F <= FACTR*EPSMCH
+optimised deg 4 p 2.0: ratio median 1.1626 p90 1.1919 max 1.2166 | det range 8.269933..8.269934

@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+__pycache__/
+demo/dist/
+python/measure/*.json
+!python/measure/package.json
+!python/measure/package-lock.json

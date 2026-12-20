@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E4 — equal-area hexagon grid</title>
+  <link rel="stylesheet" href="maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map"></div>
+  <aside id="panel">
+    <div class="brand">
+      <h1>E<span>4</span></h1>
+      <p>Hexagons with exactly equal area, as round as possible</p>
+    </div>
+    <dl class="stats">
+      <dt>Resolution</dt><dd id="res-label">–</dd>
+      <dt>Cell area</dt><dd id="area-label">–</dd>
+      <dt>Cells in view</dt><dd id="count-label">–</dd>
+      <dt>Compute time</dt><dd id="time-label">–</dd>
+    </dl>
+    <div class="ctl">
+      <label>Detail <span id="offset-val">zoom + 2</span></label>
+      <input id="offset" type="range" min="0" max="6" step="1" value="2">
+    </div>
+    <div class="ctl">
+      <label><input id="fixed" type="checkbox"> fixed resolution <span id="fixed-val">7</span></label>
+      <input id="fixed-res" type="range" min="0" max="16" step="1" value="7" disabled>
+    </div>
+    <div class="seg" id="mode">
+      <button data-mode="ours" class="on">E4</button><button data-mode="a5">A5</button><button data-mode="both">both</button>
+    </div>
+    <div class="toggles">
+      <label><input id="color" type="checkbox"> colour by elongation</label>
+      <label><input id="parent" type="checkbox"> show parent level (resolution − 1)</label>
+    </div>
+    <div class="ctl">
+      <label>Fill <span id="opacity-val">35 %</span></label>
+      <input id="opacity" type="range" min="0" max="100" step="5" value="35">
+    </div>
+    <button id="pent">Fly to next pentagon</button>
+    <div id="legend" hidden>
+      <div class="ramp"></div>
+      <div class="ticks"><span>1.0 round</span><span>1.25</span><span>1.5</span><span>1.8</span></div>
+    </div>
+    <p id="status" class="status"></p>
+  </aside>
+  <div id="info" hidden></div>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
