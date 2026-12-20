@@ -8,6 +8,8 @@ that allows.**
 E4 stands for **E**qual area and aperture **4**: each resolution has four times as many cells as the one before, so
 each resolution matches one web-map zoom level.
 
+**[Live demo](https://stefjow.github.io/e4/)**
+
 > Status: experimental prototype (v0.1). The API and the cell ids may still change. Not on npm yet.
 
 ## Why
@@ -108,7 +110,8 @@ Point → cell takes about 6 µs and a cell boundary about 15 µs (Node 26).
 
 ![the E4 demo on a MapLibre globe](docs/demo_globe.png)
 
-A MapLibre globe with the grid at every zoom level, an A5 comparison and colouring by elongation.
+A MapLibre globe with the grid at every zoom level, an A5 comparison and colouring by elongation:
+**https://stefjow.github.io/e4/**. To run it locally:
 
 ```bash
 npm install
