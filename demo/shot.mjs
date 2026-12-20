@@ -1,4 +1,4 @@
-// Headless screenshots via the Chrome DevTools Protocol: node test/shot.mjs <url> <out.png> [js-to-run-after-load]
+// Headless screenshots via the Chrome DevTools Protocol: node demo/shot.mjs <url> <out.png> [js-to-run-after-load] [js-probe]
 // Waits until the viewer reports a finished cover (window.gridStatus) and the map is idle.
 import { spawn } from 'node:child_process';
 import { writeFileSync, mkdtempSync } from 'node:fs';
@@ -26,6 +26,12 @@ ws.addEventListener('message', ev => {
 const send = (method, params = {}) => new Promise(r => { const id = ++nid; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const evaluate = async expr => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 await send('Runtime.enable'); await send('Page.enable');
+// SHOT_MOBILE=390x844 emulates a phone viewport (device pixel ratio 2, touch)
+if (process.env.SHOT_MOBILE) {
+  const [width, height] = process.env.SHOT_MOBILE.split('x').map(Number);
+  await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+}
 await send('Page.navigate', { url });
 const waitReady = async (minId = 0) => {
   for (let i = 0; i < 300; i++) {

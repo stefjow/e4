@@ -10,7 +10,10 @@ const ui = {
   color: $<HTMLInputElement>('color'), mode: $('mode'), parent: $<HTMLInputElement>('parent'),
   opacity: $<HTMLInputElement>('opacity'), opacityVal: $('opacity-val'),
   pent: $<HTMLButtonElement>('pent'), info: $('info'), legend: $('legend'),
+  panel: $('panel'), toggle: $<HTMLButtonElement>('toggle'), summary: $('summary'),
 };
+// phones: the panel body folds out from a one-line header (CSS hides the toggle on wide screens)
+ui.toggle.onclick = () => ui.toggle.setAttribute('aria-expanded', String(ui.panel.classList.toggle('open')));
 
 const ACCENT = '#4fd6c2', FLAME = '#e8752a', CORE = '#f6c548', GROUND = '#0a1014';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -123,6 +126,7 @@ worker.onmessage = (e: MessageEvent<CoverResult & { error?: string }>) => {
     : r.ours ? fmtArea(HexGrid.cellAreaKm2(r.res)) : `A5 ${fmtArea(a5Area(r.res))}`;
   ui.count.textContent = [r.ours ? r.nOurs.toLocaleString('en-US') : '', r.a5 ? `A5 ${r.nA5.toLocaleString('en-US')}` : ''].filter(Boolean).join(' · ');
   ui.time.textContent = `${r.ms.toFixed(0)} ms`;
+  ui.summary.textContent = `res ${r.res} · ${ui.area.textContent}`;
   ui.status.textContent = '';
   (window as unknown as { gridStatus: object }).gridStatus = { id: r.id, res: r.res, n: r.nOurs, nA5: r.nA5, ms: r.ms };
   if (again) { again = false; update(); }

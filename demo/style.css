@@ -19,6 +19,8 @@ html, body { height: 100%; background: var(--ground); color: var(--ink); font: 1
 .brand h1 { font-size: 17px; font-weight: 650; letter-spacing: .01em; }
 .brand h1 span { color: var(--accent); }
 .brand p { color: var(--muted); font-size: 12px; }
+.body { display: flex; flex-direction: column; gap: 12px; }
+.summary, .toggle { display: none; }
 
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; }
 .stats dt { color: var(--muted); }
@@ -55,3 +57,19 @@ button:hover { border-color: var(--accent); color: var(--accent); }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.on { background: #1d403d; color: var(--accent); }
 .seg button[data-mode=a5].on { background: #40261a; color: var(--flame); }
+
+/* phones: one slim header row, controls fold out on demand */
+@media (max-width: 640px) {
+  #panel { top: 8px; left: 8px; right: 8px; width: auto; padding: 8px 10px; gap: 10px;
+    max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  .brand p { display: none; }
+  .summary { display: block; flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toggle { display: block; flex: none; }
+  .toggle::after { content: " ▾"; }
+  #panel.open .toggle::after { content: " ▴"; }
+  #panel:not(.open) .body { display: none; }
+  .body { gap: 10px; }
+  #info { left: 8px; right: 8px; max-width: none; }
+}
