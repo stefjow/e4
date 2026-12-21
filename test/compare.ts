@@ -1,7 +1,8 @@
 // Compare the TypeScript port with the Python reference (make_reference.py) and run grid self-checks.
 // run: node test/compare.ts
 import { readFileSync } from 'node:fs';
-import { Projection, HexGrid, VERTS, FACES, cellKey, cellToId, idToCell, type Vec3 } from '../src/e4.ts';
+import { Projection, HexGrid, VERTS, FACES, cellKey, cellToId, idToCell, lonLatToVec, vecToLonLat, geodeticToAuthalic, authalicToGeodetic,
+  R_EARTH_KM, type Vec3, type LonLat } from '../src/e4.ts';
 
 const ref = JSON.parse(readFileSync(new URL('./reference.json', import.meta.url), 'utf8'));
 let failed = 0;
@@ -10,6 +11,42 @@ const maxAbs = (a: number[], b: number[]) => Math.max(...a.map((x, k) => Math.ab
 
 check('vertices', Math.max(...VERTS.map((v, k) => maxAbs(v, ref.verts[k]))) < 1e-12);
 check('faces', JSON.stringify(FACES) === JSON.stringify(ref.faces));
+
+// WGS84 <-> authalic sphere
+{
+  const DEG = Math.PI / 180, A_KM = 6378.137, F = 1 / 298.257223563, E2 = F * (2 - F), E = Math.sqrt(E2);
+  // closed form (Snyder 1987): sin(authalic) = q(lat) / q(90)
+  const q = (lat: number) => { const s = Math.sin(lat * DEG); return (1 - E2) * (s / (1 - E2 * s * s) + Math.atanh(E * s) / E); };
+  let eQ = 0, eRT = 0, dMax = 0;
+  for (let lat = -90; lat <= 90; lat += 0.125) {
+    const au = geodeticToAuthalic(lat);
+    eQ = Math.max(eQ, Math.abs(Math.sin(au * DEG) - q(lat) / q(90)));
+    eRT = Math.max(eRT, Math.abs(authalicToGeodetic(au) - lat));
+    dMax = Math.max(dMax, Math.abs(au - lat));
+  }
+  check('authalic latitude vs closed form', eQ < 1e-15, eQ.toExponential(2));
+  check('authalic latitude round trip', eRT < 1e-13 && Math.abs(dMax - 0.1283) < 1e-4, `${eRT.toExponential(2)} deg, largest shift ${dMax.toFixed(4)} deg`);
+  // independent: area of latitude bands on the ellipsoid (Simpson over M N cos(lat)) = their area on the authalic sphere
+  const dA = (lat: number) => { const s = Math.sin(lat * DEG); return A_KM ** 2 * (1 - E2) / (1 - E2 * s * s) ** 2 * Math.cos(lat * DEG); };
+  let eBand = 0;
+  for (let lat = -90; lat < 90; lat += 5) {
+    const n = 2000, h = 5 * DEG / n;
+    let sum = dA(lat) + dA(lat + 5);
+    for (let k = 1; k < n; k++) sum += (k % 2 ? 4 : 2) * dA(lat + 5 * k / n);
+    const ellipsoid = 2 * Math.PI * sum * h / 3;
+    const sphere = 2 * Math.PI * R_EARTH_KM ** 2 * (Math.sin(geodeticToAuthalic(lat + 5) * DEG) - Math.sin(geodeticToAuthalic(lat) * DEG));
+    eBand = Math.max(eBand, Math.abs(sphere / ellipsoid - 1));
+  }
+  check('band areas ellipsoid vs authalic sphere', eBand < 1e-8, `max relative difference ${eBand.toExponential(2)}`);
+  let eV = 0, eB = 0;
+  (ref.lonlat as LonLat[]).forEach((ll, k) => {
+    const v = lonLatToVec(ll);
+    eV = Math.max(eV, maxAbs(v, ref.lonlat_xyz[k]));
+    eB = Math.max(eB, maxAbs(lonLatToVec(vecToLonLat(v)), v));
+  });
+  check('lon/lat -> vector vs python', eV < 1e-15, eV.toExponential(2));
+  check('lon/lat round trip', eB < 1e-14, eB.toExponential(2));
+}
 
 const proj = new Projection();
 let eF = 0, eB = 0, faceOk = true;

@@ -1,4 +1,5 @@
-"""Shape and area metrics for grid cells given as lon/lat rings (degrees).
+"""Shape and area metrics for grid cells given as rings of unit vectors on the authalic sphere
+(lonlat_to_xyz turns WGS84 lon/lat rings into such vectors, so the areas are areas on the WGS84 ellipsoid).
 
 Each cell is projected to a Lambert azimuthal equal-area plane centred on the cell,
 so areas are exact and shapes are undistorted to second order for small cells.
@@ -8,13 +9,7 @@ elongation = sqrt(lambda_max / lambda_min) of the polygon's second-moment tensor
 ipq        = 4*pi*A / P^2, isoperimetric quotient (hexagon 0.907, pentagon 0.865)
 """
 import numpy as np
-
-R_EARTH = 6371.0088  # km, mean radius
-
-
-def lonlat_to_xyz(ll):
-    lon, lat = np.radians(ll[:, 0]), np.radians(ll[:, 1])
-    return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
+from e4 import lonlat_to_xyz, R_EARTH_KM as R_EARTH  # noqa: F401  (re-exported for the measure scripts)
 
 
 def densify(xyz, k=8):

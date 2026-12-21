@@ -1,6 +1,6 @@
 {
   "name": "e4-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "E4: an exactly equal-area hexagonal discrete global grid with round cells",
   "license": "Apache-2.0",
   "private": true,

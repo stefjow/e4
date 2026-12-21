@@ -1,17 +1,19 @@
 land fraction (area weighted): 0.288
-standard ISEA orientation, distance of each vertex to land (km): [  13   16   17  164  212  215  789  995 1045 1306 1313 1718]
-Fuller Dymaxion orientation (check), distance to land (km): [  29   34   78   89  312  368  489  560  823 1110 1353 2006]
-best orientation: VERT0_LAT=32.897875 VERT0_LON=17.200689 VERT0_AZ=15.320870
-distance of each vertex to land (km): [ 197  197  292  297  305  439  636  681  861 1577 1686 1721]
-    32.898    17.201     197 km
-    75.287   128.689     197 km
-    40.953   -64.529     305 km
-   -13.088   -28.595     861 km
-   -27.368    38.035     439 km
-    16.141    85.653     297 km
-    27.368  -141.965    1577 km
-   -16.141   -94.347    1721 km
-   -75.287   -51.311     292 km
-   -40.953   115.471     681 km
-    13.088   151.405     636 km
-   -32.898  -162.799    1686 km
+standard ISEA orientation, distance of each vertex to land (km): [   7   13   27  158  194  199  795  996 1051 1284 1307 1724]
+Fuller Dymaxion orientation (check), distance to land (km): [  29   34   78   89  311  368  489  559  824 1114 1349 2006]
+current orientation: VERT0_LAT=32.897875 VERT0_LON=17.200689 VERT0_AZ=15.320870
+distance of each vertex to the land raster (km): [ 197  201  284  292  295  457  648  691  866 1590 1682 1719]
+distance of each vertex to the nearest coastline point (km): [ 190  194  273  280  285  443  489  674  808 1306 1587 1617]
+     lat       lon   raster    coast
+    32.898    17.201     197 km    190 km
+    75.392   128.274     201 km    194 km
+    41.063   -64.429     295 km    280 km
+   -13.226   -28.615     866 km    808 km
+   -27.583    38.056     457 km    443 km
+    16.167    85.622     292 km    285 km
+    27.583  -141.944    1590 km   1587 km
+   -16.167   -94.378    1719 km   1617 km
+   -75.392   -51.726     284 km    273 km
+   -41.063   115.571     691 km    674 km
+    13.226   151.385     648 km    489 km
+   -32.898  -162.799    1682 km   1306 km

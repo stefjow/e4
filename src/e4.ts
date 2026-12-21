@@ -20,7 +20,7 @@ export const FLOW_COEFFS: number[][] = [
   [0.047223757933181724, -0.016732251410875695, -0.011745646348796128],
 ];
 export const FLOW_STEPS = 4;
-/** Icosahedron orientation from orient.py: all 12 vertices >= 197 km from land. */
+/** Icosahedron orientation from orient.py (WGS84 position of vertex 0, azimuth to vertex 1): all 12 vertices >= 190 km from land. */
 export const ORIENTATION = { lat: 32.897875, lon: 17.200689, az: 15.32087 };
 /** Authalic Earth radius (km): sphere with the same area as WGS84. */
 export const R_EARTH_KM = 6371.0072;
@@ -35,12 +35,33 @@ const norm = (a: Vec3) => Math.sqrt(dot(a, a));
 const unit = (a: Vec3): Vec3 => scale(a, 1 / norm(a));
 const DEG = Math.PI / 180;
 
+// ------------------------------------------------------------------ WGS84 <-> authalic sphere
+// Longitude and latitude are WGS84. The grid lives on the authalic sphere (same area as the ellipsoid). The authalic
+// latitude maps the ellipsoid onto that sphere without changing areas, so the cells are equal area on WGS84 itself.
+// authalic = geodetic + sum_k TO_AUTHALIC[k-1] sin(2k geodetic), and the reverse with TO_GEODETIC: coefficients from
+// ../python/authalic_coeffs.py, exact to double precision.
+const TO_AUTHALIC = [-0.00223920983867864, 2.1308606513249166e-06, -2.559257686315982e-09, 3.3701964315252174e-12, -4.6674637084938796e-15, 6.610074204178491e-18];
+const TO_GEODETIC = [0.002239208996354166, 2.883197804860851e-06, 5.086220739922927e-09, 1.0201812400881678e-11, 2.194465493204508e-14, 4.943893945891761e-17];
+/** lat + sum_k c[k-1] sin(2k lat) in degrees (Clenshaw summation) */
+function latSeries(c: number[], lat: number): number {
+  const x = lat * DEG, c2 = 2 * Math.cos(2 * x);
+  let b1 = 0, b2 = 0;
+  for (let k = c.length - 1; k >= 0; k--) { const b = c[k] + c2 * b1 - b2; b2 = b1; b1 = b; }
+  return (x + b1 * Math.sin(2 * x)) / DEG;
+}
+/** authalic latitude of a WGS84 latitude (degrees); they differ by up to 0.128 degrees */
+export const geodeticToAuthalic = (lat: number): number => latSeries(TO_AUTHALIC, lat);
+/** WGS84 latitude of an authalic latitude (degrees) */
+export const authalicToGeodetic = (lat: number): number => latSeries(TO_GEODETIC, lat);
+
+/** WGS84 [lon, lat] -> unit vector on the authalic sphere */
 export function lonLatToVec([lon, lat]: LonLat): Vec3 {
-  const la = lat * DEG, lo = lon * DEG;
+  const la = geodeticToAuthalic(lat) * DEG, lo = lon * DEG;
   return [Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)];
 }
+/** vector on the authalic sphere -> WGS84 [lon, lat] */
 export function vecToLonLat(v: Vec3): LonLat {
-  return [Math.atan2(v[1], v[0]) / DEG, Math.asin(Math.max(-1, Math.min(1, v[2] / norm(v)))) / DEG];
+  return [Math.atan2(v[1], v[0]) / DEG, authalicToGeodetic(Math.asin(Math.max(-1, Math.min(1, v[2] / norm(v)))) / DEG)];
 }
 
 // ------------------------------------------------------------------ icosahedron

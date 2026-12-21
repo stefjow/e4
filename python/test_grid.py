@@ -19,7 +19,7 @@ for p, c in zip(v, centers):
     P = laea(np.vstack([ring, p]), c)
     bad += not Path(P[:-1]).contains_point(P[-1])
 print(f"point-in-own-cell failures: {bad}/1500")
-hexA = 4 * np.pi / (10 * g.n ** 2) * 6371.0088 ** 2   # planar hexagon area -> km2 (pentagons 5/6)
+hexA = 4 * np.pi / (10 * g.n ** 2) * R_EARTH_KM ** 2   # planar hexagon area -> km2 (pentagons 5/6)
 for vi in range(12):
     _, _, c = g.point_to_cell(VERTS[vi][None])
     ring = g.boundary(c[0], dens=8)

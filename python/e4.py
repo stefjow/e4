@@ -14,15 +14,57 @@ import numpy as np
 from scipy.signal import convolve2d
 from numpy.polynomial.polynomial import polyval2d, polyder
 
+# ---------------------------------------------------------------- WGS84 <-> authalic sphere
+# Longitude and latitude are WGS84. The grid lives on the authalic sphere (same area as the ellipsoid, radius
+# R_EARTH_KM). The authalic latitude maps the ellipsoid onto that sphere without changing areas, so the cells are
+# equal area on WGS84 itself. Sine series with the coefficients from authalic_coeffs.py (exact to double precision).
+R_EARTH_KM = 6371.0072
+TO_AUTHALIC = [-0.00223920983867864, 2.1308606513249166e-06, -2.559257686315982e-09, 3.3701964315252174e-12, -4.6674637084938796e-15, 6.610074204178491e-18]
+TO_GEODETIC = [0.002239208996354166, 2.883197804860851e-06, 5.086220739922927e-09, 1.0201812400881678e-11, 2.194465493204508e-14, 4.943893945891761e-17]
+
+
+def _lat_series(c, lat):
+    """lat + sum_k c[k-1] sin(2k lat) in degrees (Clenshaw summation)"""
+    x = np.radians(lat)
+    c2 = 2 * np.cos(2 * x)
+    b1 = b2 = 0.0
+    for ck in c[::-1]:
+        b1, b2 = ck + c2 * b1 - b2, b1
+    return np.degrees(x + b1 * np.sin(2 * x))
+
+
+def geodetic_to_authalic(lat):
+    """authalic latitude of a WGS84 latitude (degrees); they differ by up to 0.128 degrees"""
+    return _lat_series(TO_AUTHALIC, lat)
+
+
+def authalic_to_geodetic(lat):
+    """WGS84 latitude of an authalic latitude (degrees)"""
+    return _lat_series(TO_GEODETIC, lat)
+
+
+def lonlat_to_xyz(ll):
+    """WGS84 lon/lat in degrees (..., 2) -> unit vectors on the authalic sphere (..., 3)"""
+    ll = np.asarray(ll, float)
+    lo, la = np.radians(ll[..., 0]), np.radians(geodetic_to_authalic(ll[..., 1]))
+    return np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], -1)
+
+
+def xyz_to_lonlat(v):
+    """unit vectors on the authalic sphere (..., 3) -> WGS84 lon/lat in degrees (..., 2)"""
+    v = np.asarray(v, float)
+    lat = np.degrees(np.arcsin(np.clip(v[..., 2] / np.linalg.norm(v, axis=-1), -1, 1)))
+    return np.stack([np.degrees(np.arctan2(v[..., 1], v[..., 0])), authalic_to_geodetic(lat)], -1)
+
+
 # ---------------------------------------------------------------- icosahedron
-# Orientation from orient.py: all 12 vertices (= the 12 pentagon cells) >= 197 km from land
-# (Natural Earth 10m). The DGGRID/Snyder standard (58.28252559, 11.25, 0.0) has 3 vertices on or at the coast.
+# Orientation from orient.py (WGS84 position of vertex 0, azimuth to vertex 1): all 12 vertices (= the 12 pentagon
+# cells) >= 190 km from land (Natural Earth 10m). The DGGRID/Snyder standard (58.28252559, 11.25, 0.0) has 3 vertices on or at the coast.
 VERT0_LAT, VERT0_LON, VERT0_AZ = 32.897875, 17.200689, 15.320870
 
 
 def _xyz(lat, lon):
-    la, lo = np.radians(lat), np.radians(lon)
-    return np.array([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
+    return lonlat_to_xyz([lon, lat])
 
 
 def _icosahedron():

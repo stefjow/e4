@@ -10,7 +10,7 @@ each resolution matches one web-map zoom level.
 
 **[Live demo](https://stefjow.github.io/e4/)**
 
-> Status: experimental prototype (v0.1). The API and the cell ids may still change. Not on npm yet.
+> Status: experimental prototype (v0.2). The API and the cell ids may still change. Not on npm yet.
 
 ## Why
 
@@ -18,13 +18,13 @@ Existing grids are either round or equal-area:
 
 | grid | cell shape | area of the largest vs smallest cell | elongation median / p90 / max |
 |---|---|---|---|
-| [H3](https://h3geo.org) res 4 | hexagons | **0.60 / 1.18** of the mean | 1.05 / 1.13 / 1.25 |
+| [H3](https://h3geo.org) res 4 | hexagons | **0.60 / 1.19** of the mean | 1.05 / 1.13 / 1.25 |
 | [A5](https://a5geo.org) res 7 | pentagons | exactly equal | **1.67 / 1.75 / 1.81** |
 | ISEA4H res 7 (plain Snyder ISEA) | hexagons | exactly equal | 1.16 / 1.28 / 1.33 |
 | **E4 res 7** | hexagons | **exactly equal** | **1.16 / 1.19 / 1.21** |
 
 *Elongation* = √(λmax/λmin) of a cell's second-moment tensor (1 = regular hexagon), measured on the cells of
-20 000 random points (`python/measure/`).
+20 000 random points (`python/measure/`). Areas are areas on the WGS84 ellipsoid.
 
 ## How it works
 
@@ -42,8 +42,12 @@ Existing grids are either round or equal-area:
    exactly area preserving (up to rounding), and its inverse is the same steps run backwards. The polynomial `P` has 9
    coefficients, fitted numerically to minimise elongation (`python/optimize.py`). Result: still exactly equal area,
    maximum angular deformation 11.0°, elongation p90 1.19 and max 1.21.
-3. **Orientation.** The icosahedron is rotated so that all 12 pentagons are at least 197 km from land
+3. **Orientation.** The icosahedron is rotated so that all 12 pentagons are at least 190 km from land
    (`python/orient.py`, see Barnes 2019 below).
+4. **Ellipsoid.** Longitude and latitude are WGS84. Each latitude is first converted to its authalic latitude
+   (Snyder 1987). This maps the ellipsoid onto a sphere of the same area without changing any area, and the grid is
+   built on that sphere. So the cells have equal area on the WGS84 ellipsoid itself, not only on a sphere. The two
+   latitudes differ by at most 0.128° (14 km), and shapes change by at most 0.2%.
 
 **Why not rounder?** Around each icosahedron vertex, the sphere's 360° have to fit into 300° of the flat net. For
 an equal-area map this forces an elongation of at least 6/5 near the vertex, falling to about 1.1 towards the face
@@ -65,7 +69,7 @@ centre. So for exactly equal-area hexagons, about 1.15 is close to the floor.
 | 20 | 10,995,116,277,762 | 46 m² | 7.3 m |
 | 26 (max) | 45,035,996,273,704,962 | 0.011 m² | 11 cm |
 
-Areas use the authalic Earth radius, 6371.0072 km. Pentagons have 5/6 of the hexagon area.
+Areas are areas on the WGS84 ellipsoid (authalic radius 6371.0072 km). Pentagons have 5/6 of the hexagon area.
 
 **How the levels stack.** There is no rotation between resolutions. Every cell consists of:
 - one whole child, the centre child, with the same centre;
@@ -127,6 +131,7 @@ Land: [Natural Earth](https://www.naturalearthdata.com) (public domain).
 - `e4.py`: projection and grid
 - `optimize.py`: fits the flow coefficients
 - `orient.py`: the orientation search
+- `authalic_coeffs.py`: the series for the authalic latitude
 - `checks.py`, `test_grid.py`: tests
 - `measure/`: comparison with A5 and H3
 - `make_reference.py`: test vectors for the TypeScript port
@@ -138,13 +143,12 @@ cd python && ../.venv/bin/python test_grid.py fits/deg2_p4.npy
 
 ## Tests
 
-`npm test` compares the TypeScript port with the Python reference (to about 1e-15) and checks neighbours, cell
-counts and the parent/child weights.
+`npm test` compares the TypeScript port with the Python reference (to about 1e-15) and checks the latitude
+conversion against the ellipsoid, neighbours, cell counts and the parent/child weights.
 
 ## Limitations
 
 - The 12 pentagons have 5/6 of the hexagon area (all at sea).
-- Latitudes are treated as spherical, with no authalic correction for the WGS84 ellipsoid yet.
 - The demo cannot draw above about 85° latitude (MapLibre globe).
 
 ## Related work and credits
@@ -165,6 +169,7 @@ What E4 adds, as far as we know, is applying this to the ISEA face map, with:
 The orientation follows Fuller's Dymaxion and Barnes (2019), who found icosahedron orientations with all vertices at
 sea; E4 maximises the smallest vertex-to-land distance instead.
 
+- Snyder, J. P. (1987). *Map Projections: A Working Manual*. USGS Professional Paper 1395. [doi](https://doi.org/10.3133/pp1395)
 - Snyder, J. P. (1992). An equal-area map projection for polyhedral globes. *Cartographica* 29(1), 10–21. [doi](https://doi.org/10.3138/27H7-8K88-4882-1752)
 - Sahr, K., White, D., Kimerling, A. J. (2003). Geodesic discrete global grid systems. *Cartography and Geographic Information Science* 30(2), 121–134. [doi](https://doi.org/10.1559/152304003100011090)
 - van Leeuwen, D., Strebe, D. (2006). A "slice-and-dice" approach to area equivalence in polyhedral map projections. *CaGIS* 33(4), 269–286. [doi](https://doi.org/10.1559/152304006779500687)

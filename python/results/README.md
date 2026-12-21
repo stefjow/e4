@@ -5,5 +5,6 @@
   8 runs were stopped by hand once the objective had stopped improving.
 - `final_isea.txt`, `final_opt.txt`: `measure/measure_e4.py 7 20000 [fit]`, i.e. 20 000 random points at resolution 7,
   plain ISEA4H vs E4 (DGGRID standard orientation at the time).
-- `orient.txt`: `orient.py`, the distance of the 12 icosahedron vertices to land for the standard, Dymaxion and chosen
-  orientations.
+- `orient.txt`: `orient.py <countries.geojson> 0`, the distance of the 12 icosahedron vertices to land for the
+  standard, Dymaxion and chosen orientations (WGS84 latitudes). "Raster" is the 0.25 degree land mask that the search
+  uses; "coast" is the nearest coastline point of Natural Earth 10m.

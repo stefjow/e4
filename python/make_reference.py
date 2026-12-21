@@ -1,8 +1,8 @@
-"""Reference vectors for the TypeScript port (web/test/reference.json)."""
+"""Reference vectors for the TypeScript port (../test/reference.json)."""
 import json
 from pathlib import Path
 import numpy as np
-from e4 import Projection, Flow, HexGrid, VERTS, FACES, VERT0_LAT, VERT0_LON, VERT0_AZ
+from e4 import Projection, Flow, HexGrid, VERTS, FACES, VERT0_LAT, VERT0_LON, VERT0_AZ, lonlat_to_xyz
 
 HERE = Path(__file__).parent
 coef = np.load(HERE / 'fits/deg2_p4.npy')
@@ -29,5 +29,9 @@ cedge = proj.inverse(np.array([0, 5, 7]), from_bary(np.array([[0, 20, 44], [3, 0
 ref['rings']['6edge_d3'] = [g.boundary(cc, dens=3).tolist() for cc in cedge]
 _, _, cv = g.point_to_cell(VERTS[:2])
 ref['rings']['6pent'] = [g.boundary(cc, dens=1).tolist() for cc in cv]
+# WGS84 lon/lat -> authalic sphere, with the poles, the equator and 45 degrees
+ll = np.c_[rng.uniform(-180, 180, 200), np.degrees(np.arcsin(rng.uniform(-1, 1, 200)))]
+ll = np.r_[ll, [[0, 90], [10, -90], [-120, 0], [16.37, 48.21], [77, 45], [-33, -45]]]
+ref['lonlat'], ref['lonlat_xyz'] = ll.tolist(), lonlat_to_xyz(ll).tolist()
 json.dump(ref, open(HERE.parent / 'test/reference.json', 'w'))
 print('ok', len(ref['rings']['6']))
