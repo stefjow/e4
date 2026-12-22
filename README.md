@@ -111,6 +111,7 @@ parent, see [Cell ids](#cell-ids).
 ## Usage (TypeScript / JavaScript)
 
 ```bash
+echo "allow-remote=root" >> .npmrc     # npm 12 and newer refuse packages from a URL by default
 npm install https://github.com/stefjow/e4/releases/download/v1.0.0/e4-js-1.0.0.tgz
 ```
 
