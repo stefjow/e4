@@ -1,5 +1,5 @@
 import * as maplibregl from 'maplibre-gl';
-import { HexGrid, VERTS, vecToLonLat, R_EARTH_KM } from '../../src/e4.ts';
+import { HexGrid, VERTS, vecToLonLat } from '../../src/e4.ts';
 import type { CoverRequest, CoverResult } from './cover.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -7,7 +7,7 @@ const ui = {
   status: $('status'), res: $('res-label'), area: $('area-label'), count: $('count-label'), time: $('time-label'),
   offset: $<HTMLInputElement>('offset'), offsetVal: $('offset-val'),
   fixed: $<HTMLInputElement>('fixed'), fixedRes: $<HTMLInputElement>('fixed-res'), fixedVal: $('fixed-val'),
-  color: $<HTMLInputElement>('color'), mode: $('mode'), parent: $<HTMLInputElement>('parent'),
+  color: $<HTMLInputElement>('color'), parent: $<HTMLInputElement>('parent'),
   opacity: $<HTMLInputElement>('opacity'), opacityVal: $('opacity-val'),
   pent: $<HTMLButtonElement>('pent'), info: $('info'), legend: $('legend'),
   panel: $('panel'), toggle: $<HTMLButtonElement>('toggle'), summary: $('summary'),
@@ -15,10 +15,10 @@ const ui = {
 // phones: the panel body folds out from a one-line header (CSS hides the toggle on wide screens)
 ui.toggle.onclick = () => ui.toggle.setAttribute('aria-expanded', String(ui.panel.classList.toggle('open')));
 
-const ACCENT = '#4fd6c2', FLAME = '#e8752a', CORE = '#f6c548', GROUND = '#0a1014';
+const ACCENT = '#4fd6c2', CORE = '#f6c548', GROUND = '#0a1014';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-// elongation colour ramp: round = accent, 1.25 = yellow, 1.8 = flame red
-const EL_COLOR: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['get', 'el'], 1.0, ACCENT, 1.25, CORE, 1.5, FLAME, 1.8, '#e2552b'];
+// elongation colour ramp: round = accent, 1.25 = yellow (the largest value in E4 is 1.21)
+const EL_COLOR: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['get', 'el'], 1.0, ACCENT, 1.25, CORE];
 
 const params = new URLSearchParams(location.hash.slice(1));
 const map = new maplibregl.Map({
@@ -35,16 +35,12 @@ const map = new maplibregl.Map({
     sources: {
       land: { type: 'geojson', data: 'land.geojson', attribution: 'Natural Earth' },
       cells: { type: 'geojson', data: EMPTY, promoteId: 'id' },
-      a5: { type: 'geojson', data: EMPTY, promoteId: 'id' },
       parent: { type: 'geojson', data: EMPTY },
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': GROUND } },
       { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#1b2a33' } },
       { id: 'borders', type: 'line', source: 'land', paint: { 'line-color': '#2c3e48', 'line-width': 0.5 } },
-      { id: 'a5-fill', type: 'fill', source: 'a5', layout: { visibility: 'none' },
-        paint: { 'fill-color': EL_COLOR, 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.75, 0.45] } },
-      { id: 'a5-line', type: 'line', source: 'a5', paint: { 'line-color': FLAME, 'line-opacity': 0.8, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 8, 1.4] } },
       { id: 'cells-fill', type: 'fill', source: 'cells',
         paint: {
           'fill-color': ACCENT,
@@ -108,7 +104,7 @@ function update(resOverride?: number) {
   if (!samples.length) return;
   pending = true;
   ui.status.textContent = 'computing …';
-  const req: CoverRequest = { id: ++reqId, res, ours: mode !== 'a5', a5: mode !== 'ours', parent: ui.parent.checked && mode !== 'a5', samples, spacingDeg, maxCells: 30000 };
+  const req: CoverRequest = { id: ++reqId, res, parent: ui.parent.checked, samples, spacingDeg, maxCells: 30000 };
   worker.postMessage(req);
 }
 
@@ -117,18 +113,16 @@ worker.onmessage = (e: MessageEvent<CoverResult & { error?: string }>) => {
   const r = e.data;
   if (r.error) { ui.status.textContent = 'Error: ' + r.error; return; }
   if (r.capped && r.res > 0) { update(r.res - 1); return; }    // too many cells on screen: one level coarser
-  (map.getSource('cells') as maplibregl.GeoJSONSource).setData(r.ours ?? EMPTY);
-  (map.getSource('a5') as maplibregl.GeoJSONSource).setData(r.a5 ?? EMPTY);
+  (map.getSource('cells') as maplibregl.GeoJSONSource).setData(r.cells);
   (map.getSource('parent') as maplibregl.GeoJSONSource).setData(r.parent ?? EMPTY);
   lastRes = r.res;
   ui.res.textContent = String(r.res);
-  ui.area.textContent = r.ours && r.a5 ? `${fmtArea(HexGrid.cellAreaKm2(r.res))} · A5 ${fmtArea(a5Area(r.res)).replace(' km²', '')}`
-    : r.ours ? fmtArea(HexGrid.cellAreaKm2(r.res)) : `A5 ${fmtArea(a5Area(r.res))}`;
-  ui.count.textContent = [r.ours ? r.nOurs.toLocaleString('en-US') : '', r.a5 ? `A5 ${r.nA5.toLocaleString('en-US')}` : ''].filter(Boolean).join(' · ');
+  ui.area.textContent = fmtArea(HexGrid.cellAreaKm2(r.res));
+  ui.count.textContent = r.cells.features.length.toLocaleString('en-US');
   ui.time.textContent = `${r.ms.toFixed(0)} ms`;
   ui.summary.textContent = `res ${r.res} · ${ui.area.textContent}`;
   ui.status.textContent = '';
-  (window as unknown as { gridStatus: object }).gridStatus = { id: r.id, res: r.res, n: r.nOurs, nA5: r.nA5, ms: r.ms };
+  (window as unknown as { gridStatus: object }).gridStatus = { id: r.id, res: r.res, n: r.cells.features.length, ms: r.ms };
   if (again) { again = false; update(); }
 };
 
@@ -136,62 +130,38 @@ const fmtArea = (a: number) => a >= 100 ? `${Math.round(a).toLocaleString('en-US
 
 // ------------------------------------------------------------------ hover info
 let hovered: { source: string; id: string | number } | null = null;
-function setHover(source: string, f: maplibregl.MapGeoJSONFeature | null) {
+function setHover(f: maplibregl.MapGeoJSONFeature | null) {
   if (hovered) map.setFeatureState(hovered, { hover: false });
-  hovered = f && f.id !== undefined ? { source, id: f.id } : null;
+  hovered = f && f.id !== undefined ? { source: 'cells', id: f.id } : null;
   if (hovered) map.setFeatureState(hovered, { hover: true });
   if (!f) { ui.info.hidden = true; return; }
   const p = f.properties as Record<string, number | string>;
   ui.info.hidden = false;
-  ui.info.innerHTML = source === 'cells'
-    ? `<b>E4 ${p.pent ? 'pentagon' : 'hexagon'}</b> <code>${p.id}</code><br>
+  ui.info.innerHTML = `<b>E4 ${p.pent ? 'pentagon' : 'hexagon'}</b> <code>${p.id}</code><br>
        resolution ${p.res}<br>
        centre ${Number(p.lat).toFixed(4)}°, ${Number(p.lon).toFixed(4)}°<br>
-       area ${fmtArea(Number(p.area))} · elongation <b>${Number(p.el).toFixed(3)}</b>`
-    : `<b>A5</b> <code>${p.id}</code><br>resolution ${p.res} · area ${fmtArea(Number(p.area))}<br>elongation <b>${Number(p.el).toFixed(3)}</b>`;
+       area ${fmtArea(Number(p.area))} · elongation <b>${Number(p.el).toFixed(3)}</b>`;
 }
 map.on('mousemove', e => {
-  const layers = mode === 'ours' ? ['cells-fill'] : mode === 'a5' ? ['a5-fill'] : ['cells-fill', 'a5-fill'];
-  const fs = map.queryRenderedFeatures(e.point, { layers: layers.filter(l => map.getLayer(l)) });
-  const f = fs.find(x => x.source === 'cells') ?? fs[0] ?? null;
-  setHover(f?.source ?? 'cells', f);
+  if (map.getLayer('cells-fill')) setHover(map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0] ?? null);
 });
-map.on('mouseout', () => setHover('cells', null));
+map.on('mouseout', () => setHover(null));
 
 // ------------------------------------------------------------------ controls
-// mode: our grid, A5, or both (both = outlines only)
-let mode: 'ours' | 'a5' | 'both' = 'ours';
 const fillOpacity = (base: number, hover: number): maplibregl.ExpressionSpecification =>
   ['case', ['boolean', ['feature-state', 'hover'], false], hover, base];
 function applyStyle() {
-  const color = ui.color.checked, both = mode === 'both';
+  const color = ui.color.checked;
   const a = Number(ui.opacity.value) / 100;              // fill opacity: full value when coloured, faint tint otherwise
   const hov = (base: number) => Math.min(1, base + 0.3);
-  const vis = (on: boolean) => (on ? 'visible' : 'none');
-  map.setLayoutProperty('cells-line', 'visibility', vis(mode !== 'a5'));
-  map.setLayoutProperty('pent-line', 'visibility', vis(mode !== 'a5'));
-  map.setLayoutProperty('cells-fill', 'visibility', vis(mode !== 'a5'));
-  map.setLayoutProperty('a5-line', 'visibility', vis(mode !== 'ours'));
-  map.setLayoutProperty('a5-fill', 'visibility', vis(mode !== 'ours'));
-  map.setPaintProperty('cells-fill', 'fill-color', color && !both ? EL_COLOR : ACCENT);
-  map.setPaintProperty('cells-fill', 'fill-opacity', color && !both ? fillOpacity(a, hov(a)) : fillOpacity(a * 0.15, hov(a * 0.15)));
-  map.setPaintProperty('a5-fill', 'fill-color', color && !both ? EL_COLOR : FLAME);
-  map.setPaintProperty('a5-fill', 'fill-opacity', color && !both ? fillOpacity(a, hov(a)) : fillOpacity(0, 0.3));
-  ui.legend.hidden = !color || both;
+  map.setPaintProperty('cells-fill', 'fill-color', color ? EL_COLOR : ACCENT);
+  map.setPaintProperty('cells-fill', 'fill-opacity', color ? fillOpacity(a, hov(a)) : fillOpacity(a * 0.15, hov(a * 0.15)));
+  ui.legend.hidden = !color;
 }
 ui.color.onchange = applyStyle;
 ui.opacity.oninput = () => { ui.opacityVal.textContent = `${ui.opacity.value} %`; applyStyle(); };
 ui.parent.onchange = () => update();
-ui.mode.querySelectorAll('button').forEach(b => {
-  b.onclick = () => {
-    mode = b.dataset.mode as typeof mode;
-    ui.mode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-    applyStyle(); update();
-  };
-});
-const a5Area = (res: number) => 4 * Math.PI * R_EARTH_KM ** 2 / (60 * 4 ** (res - 1));
 ui.offset.oninput = () => { ui.offsetVal.textContent = `zoom + ${ui.offset.value}`; update(); };
-(window as unknown as { setMode: (m: string) => void }).setMode = m => (ui.mode.querySelector(`[data-mode=${m}]`) as HTMLButtonElement).click();
 ui.fixed.onchange = () => { ui.fixedRes.disabled = !ui.fixed.checked; ui.offset.disabled = ui.fixed.checked; update(); };
 ui.fixedRes.oninput = () => { ui.fixedVal.textContent = ui.fixedRes.value; update(); };
 let pentIdx = 0;

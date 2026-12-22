@@ -2,7 +2,7 @@
 :root {
   color-scheme: dark;
   --ground: #0a1014; --panel: #111a20; --line: #223038; --ink: #d5e3e1; --muted: #6e8489;
-  --accent: #4fd6c2; --flame: #e8752a; --flame-hot: #e2552b; --flame-core: #f6c548; --glass: #111a20f0;
+  --accent: #4fd6c2; --flame-core: #f6c548; --glass: #111a20f0;
   --mono: "SF Mono", "Cascadia Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
   --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
 }
@@ -39,7 +39,7 @@ button {
 button:hover { border-color: var(--accent); color: var(--accent); }
 
 #legend .ramp { height: 8px; border-radius: 4px;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--flame-core) 31%, var(--flame) 62%, var(--flame-hot) 100%); }
+  background: linear-gradient(90deg, var(--accent), var(--flame-core)); }
 #legend .ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 3px; }
 .status { color: var(--flame-core); font-family: var(--mono); font-size: 11px; min-height: 1em; }
 
@@ -53,11 +53,6 @@ button:hover { border-color: var(--accent); color: var(--accent); }
 .maplibregl-ctrl-attrib.maplibregl-compact, .maplibregl-ctrl-attrib a { color: var(--muted); }
 .maplibregl-ctrl-attrib-button { filter: invert(0.7); }
 
-.seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); }
-.seg button + button { border-left: 1px solid var(--line); }
-.seg button.on { background: #1d403d; color: var(--accent); }
-.seg button[data-mode=a5].on { background: #40261a; color: var(--flame); }
 
 /* phones: one slim header row, controls fold out on demand */
 @media (max-width: 640px) {

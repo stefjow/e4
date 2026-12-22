@@ -1,12 +1,9 @@
 // Cells covering the visible part of the globe, as GeoJSON. Runs in the web worker.
-import * as a5 from 'a5-js';
 import { HexGrid, cellKey, cellToId, lonLatToVec, vecToLonLat, R_EARTH_KM, type Cell, type LonLat, type Vec3 } from '../../src/e4.ts';
 
 export interface CoverRequest {
   id: number;
   res: number;
-  ours: boolean;
-  a5: boolean;
   parent: boolean;            // also return the outlines of the next coarser resolution
   samples: number[];          // lon, lat pairs of on-globe screen samples
   spacingDeg: number;         // largest angular distance between neighbouring samples
@@ -15,17 +12,13 @@ export interface CoverRequest {
 export interface CoverResult {
   id: number;
   res: number;
-  ours: GeoJSON.FeatureCollection | null;
-  a5: GeoJSON.FeatureCollection | null;
+  cells: GeoJSON.FeatureCollection;
   parent: GeoJSON.FeatureCollection | null;
-  nOurs: number;
-  nA5: number;
   ms: number;
   capped: boolean;
 }
 
 const grid = new HexGrid();
-type A5LonLat = Parameters<typeof a5.lonLatToCell>[0];
 const DEG = Math.PI / 180;
 
 /** densification per half edge so long edges follow the sphere */
@@ -96,7 +89,7 @@ class Visibility {
   seeds(): LonLat[] { return this.s.map(vecToLonLat); }
 }
 
-function coverOurs(req: CoverRequest) {
+function coverCells(req: CoverRequest) {
   const cellRad = Math.sqrt(HexGrid.cellAreaKm2(req.res) / Math.PI) * 1.3 / R_EARTH_KM;
   const vis = new Visibility(req.samples, req.spacingDeg * DEG * 0.8 + cellRad);
   const seen = new Map<string, Cell>(), queue: Cell[] = [];
@@ -123,46 +116,15 @@ function coverOurs(req: CoverRequest) {
   return { features, capped: false };
 }
 
-function coverA5(req: CoverRequest) {
-  const res = Math.min(req.res, 29);
-  const cellRad = Math.sqrt(a5.cellArea(res) / 1e6 / Math.PI) * 2 / R_EARTH_KM;   // A5 cells are long: generous margin
-  const vis = new Visibility(req.samples, req.spacingDeg * DEG * 0.8 + cellRad);
-  const seen = new Set<bigint>(), queue: bigint[] = [];
-  for (const s of vis.seeds()) { const c = a5.lonLatToCell(s as unknown as A5LonLat, res); if (!seen.has(c)) { seen.add(c); queue.push(c); } }
-  const keep: bigint[] = [];
-  while (queue.length) {
-    const c = queue.pop()!;
-    if (!vis.test(lonLatToVec(a5.cellToLonLat(c) as LonLat))) continue;
-    keep.push(c);
-    if (keep.length > req.maxCells * 1.6) return { features: [], capped: true };
-    for (const m of a5.uncompact(a5.gridDisk(c, 1))) if (!seen.has(m)) { seen.add(m); queue.push(m); }
-  }
-  const segs = Math.max(1, 2 ** (6 - res));
-  const features: GeoJSON.Feature[] = keep.map(c => {
-    const b = a5.cellToBoundary(c, { closedRing: false, segments: segs }) as LonLat[];
-    const vecs = b.map(lonLatToVec);
-    const { el, area } = shapeOf(vecs);
-    return {
-      type: 'Feature',
-      properties: { id: a5.u64ToHex(c), res, el, area },
-      geometry: { type: 'Polygon', coordinates: [toRing(b)] },
-    };
-  });
-  return { features, capped: false };
-}
-
 export function cover(req: CoverRequest): CoverResult {
   const t0 = performance.now();
-  const ours = req.ours ? coverOurs(req) : { features: [], capped: false };
-  const a = req.a5 && !ours.capped ? coverA5(req) : null;
-  const par = req.parent && req.res > 0 && !ours.capped ? coverOurs({ ...req, res: req.res - 1 }) : null;
+  const cells = coverCells(req);
+  const parent = req.parent && req.res > 0 && !cells.capped ? coverCells({ ...req, res: req.res - 1 }) : null;
   return {
     id: req.id, res: req.res,
-    ours: req.ours ? { type: 'FeatureCollection', features: ours.features } : null,
-    a5: a ? { type: 'FeatureCollection', features: a.features } : null,
-    parent: par ? { type: 'FeatureCollection', features: par.features } : null,
-    nOurs: ours.features.length, nA5: a ? a.features.length : 0,
+    cells: { type: 'FeatureCollection', features: cells.features },
+    parent: parent ? { type: 'FeatureCollection', features: parent.features } : null,
     ms: performance.now() - t0,
-    capped: ours.capped || (a?.capped ?? false),
+    capped: cells.capped,
   };
 }

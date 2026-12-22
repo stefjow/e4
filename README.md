@@ -9,7 +9,7 @@ each resolution matches one web-map zoom level.
 
 **[Live demo](https://stefjow.github.io/e4/)**
 
-> Status: experimental (v0.3). The API and the cell ids may still change until v1. Not on npm yet.
+> Status: v1.0. The [cell ids are stable](#stability): an id never changes its meaning.
 
 ## Why
 
@@ -90,19 +90,36 @@ parent value (area-weighted) = (centre child + ½ · Σ edge children) / 4
 
 A pentagon's centre child is a pentagon too, with 5/6 of the area: `(5/6 · centre child + ½ · Σ edge children) / (10/3)`.
 
-`cellToChildren` / `cellToParents` return the cells together with these weights. Use them for values. To store and look
-up cells there is also a tree in which every cell has exactly one parent, see [Cell ids](#cell-ids).
+The same holds across several levels: a cell consists only of whole cells and cells that an edge cuts exactly in half.
+
+| levels down | whole + half cells in a hexagon | sum |
+|---|---|---|
+| 1 | 1 + 6 | 4 |
+| 2 | 13 + 6 | 16 |
+| 3 | 55 + 18 | 64 |
+| 4 | 241 + 30 | 256 |
+
+So every cell lies in one cell of any coarser resolution (weight 1) or in two (½ each). `cellToChildren(id, res)` and
+`cellToParents(id, res)` return the cells with these weights. For several levels, pass the target resolution instead of
+chaining single steps: each step spreads the values further, and after 3 steps 33 % of the weight is in the wrong place.
+
+These functions are for values. To store and look up cells there is also a tree in which every cell has exactly one
+parent, see [Cell ids](#cell-ids).
 
 ![two levels: resolution 8 (teal) under resolution 7 (white)](docs/demo_levels.png)
 
 ## Usage (TypeScript / JavaScript)
 
-The library is a single file without dependencies: [`src/e4.ts`](src/e4.ts). `npm run build:lib` compiles it to
-`dist/e4.js` with type declarations; the npm package `e4-js` will contain these.
+```bash
+npm install https://github.com/stefjow/e4/releases/download/v1.0.0/e4-js-1.0.0.tgz
+```
+
+This installs compiled JavaScript (ES modules) with type declarations. There are no dependencies: the library is the single
+file [`src/e4.ts`](src/e4.ts), which can also be copied into a project.
 
 ```ts
 import { lonLatToCell, cellToLonLat, cellToBoundary, cellNeighbors, gridDisk, gridRing, polygonToCells, cellToChildren,
-         cellToParents, treeParent, treeChildren, idRange, cellArea, getNumCells } from './src/e4.ts';
+         cellToParents, treeParent, treeChildren, idRange, cellArea, getNumCells } from 'e4-js';
 
 const id = lonLatToCell([16.37, 48.21], 9);   // '0a1a620000000000'
 cellToLonLat(id);                             // centre [lon, lat]
@@ -114,7 +131,9 @@ gridRing(id, 2);                              // only the cells exactly 2 steps 
 polygonToCells([[[9.5, 46.4], [17.2, 46.4], [17.2, 49.0], [9.5, 49.0]]], 9);   // cells with their centre in the polygon
 
 cellToChildren(id);                           // for values: [{ id, weight: 1 }, 6 × { id, weight: 0.5 }]
+cellToChildren(id, 12);                       // the same three levels down: 55 whole and 18 half cells
 cellToParents(id);                            // [{ id, weight: 1 }] or 2 × { id, weight: 0.5 }
+cellToParents(id, 6);                         // the same three levels up
 
 treeParent(id, 6);                            // for storage: the one ancestor at resolution 6
 treeChildren(id, 11);                         // the 16 descendants at resolution 11, in id order
@@ -153,8 +172,23 @@ The 20 faces are paired into 10 rhombi, each with a quadtree on the lattice coor
 - as unsigned 64-bit numbers (`BigInt('0x' + id)`) the ids sort in the same order.
 
 Two of the 12 pentagons lie on no rhombus (first digit `a` and `b`, in the Mediterranean and in the South Pacific) and
-have one tree child instead of 4. A tree parent contains its edge children only by half, so do not average values over
-the tree; use `cellToChildren` with its weights.
+have one tree child instead of 4.
+
+The tree is for storage, not for averages. A tree parent contains its edge children only by half, and over several levels
+the descendants drift away from the cell. Measured from resolution 10 to 7, only 41 % of the cells lie in the hexagon of
+their tree parent, and the centre of the descendants is 26 km away from the centre of the cell, which is 60 km wide. For
+averages use `cellToChildren(id, res)`. To find out which stored blocks are in view, use the extent of the descendants, not
+the outline of the parent.
+
+### Stability
+
+Since v1.0.0 the ids are frozen, so they can be stored for good: a point keeps its id, and an id keeps its cell. That covers
+the bit layout, the order of the digits, the numbering of the rhombi, which rhombus owns the points on edges and vertices,
+the orientation, the projection and the conversion from WGS84. A change to any of these would be a new grid with a new name.
+`test/frozen_ids.json` holds points and cells with their ids and is never regenerated.
+
+Two limits: a point within rounding error (about 10⁻⁸ m) of a cell boundary can fall on either side, depending on the
+platform. And the frozen cells are those of the default grid, not of the `equalPentagons` option.
 
 ## Pentagons
 
@@ -173,7 +207,7 @@ the levels no longer stack exactly (measured by `test/pentagons.ts`):
 | the same within 5 cells of a pentagon | ½ ± 3.3 % | exactly ½ |
 | points that fall into a different cell than in the default grid | 0.15 % (res 6), 0.02 % (res 9) | |
 
-With the option, `cellToChildren` and `cellToParents` still return ½ for the split cells (and `3n²/(5n²+1)` ≈ 0.6
+With the option, `cellToChildren` and `cellToParents` still return ½ for the split cells (and, for one level, `3n²/(5n²+1)` ≈ 0.6
 between a pentagon and its edge children), which is then an approximation. The cell ids do not record the option, so
 do not mix ids from the two variants.
 
@@ -181,7 +215,7 @@ do not mix ids from the two variants.
 
 ![the E4 demo on a MapLibre globe](docs/demo_globe.png)
 
-A MapLibre globe with the grid at every zoom level, an A5 comparison and colouring by elongation:
+A MapLibre globe with the grid at every zoom level and colouring by elongation:
 **https://stefjow.github.io/e4/**. To run it locally:
 
 ```bash
@@ -211,7 +245,8 @@ cd python && ../.venv/bin/python test_grid.py
 
 `npm test` compares the TypeScript library with the Python reference (to about 1e-15) and with PROJ, and checks the
 latitude conversion against the ellipsoid, neighbours, cell counts and the parent/child weights. It checks that the ids
-are complete, unique and form a tree, compares `gridDisk`, `gridRing` and `polygonToCells` with brute force, and measures
+are complete, unique and form a tree, that a fixed set of points keeps its ids (`test/frozen_ids.json`), and that the area
+weights over 1 to 5 levels match sampled areas. It compares `gridDisk`, `gridRing` and `polygonToCells` with brute force, and measures
 the cell areas with and without equal pentagons.
 
 ## Limitations

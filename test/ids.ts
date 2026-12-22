@@ -1,6 +1,7 @@
 // Cell ids and the tree behind them.
 // run: node test/ids.ts
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { HexGrid, VERTS, cellKey, cellToId, idToCell, lonLatToVec, type Cell, type LonLat, type Vec3 } from '../src/e4.ts';
 import * as e4 from '../src/e4.ts';
 
@@ -30,6 +31,23 @@ function allCells(res: number): Cell[] {
   });
   check('ids vs python', same + ties === n && ties < 30, `${same}/${n}, ${ties} exact ties`);
   check('cell centres from ids vs python', eC < 1e-14, eC.toExponential(2));
+}
+
+// ---- frozen ids: ids are stored in archives, so an id must never change its meaning. This file is never regenerated.
+{
+  const text = readFileSync(new URL('./frozen_ids.json', import.meta.url), 'utf8');
+  check('frozen_ids.json is untouched', createHash('sha256').update(text).digest('hex') === '30431d8e50b737428eb6f6b3ab7ddc72db6a1c32f28dff74d0820aedc1662484');
+  const F = JSON.parse(text) as { points: { name: string; lonlat: LonLat; ids: Record<string, string> }[]; cells: { res: number; id: string; centre: LonLat }[] };
+  const wrong: string[] = [];
+  for (const p of F.points) for (const [res, id] of Object.entries(p.ids)) if (e4.lonLatToCell(p.lonlat, Number(res)) !== id) wrong.push(`${p.name} res ${res}`);
+  let eC = 0;
+  for (const c of F.cells) {
+    if (e4.lonLatToCell(c.centre, c.res) !== c.id) wrong.push(c.id);
+    const a = lonLatToVec(e4.cellToLonLat(c.id)), b = lonLatToVec(c.centre);
+    eC = Math.max(eC, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+  }
+  check('frozen ids', wrong.length === 0, `${F.points.length} points at ${Object.keys(F.points[0].ids).length} resolutions, ${F.cells.length} cells ${wrong.slice(0, 5).join(', ')}`);
+  check('frozen cell centres', eC < 3e-11, `${eC.toExponential(1)} (stored with 9 decimals)`);
 }
 
 // ---- every cell has one id, and the ids of a resolution are exactly the numbers of the scheme

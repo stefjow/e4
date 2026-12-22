@@ -32,3 +32,11 @@ for vi in range(12):
     A, ipq, el = cell_metrics(ring, 1)
     if vi < 3:
         print(f"vertex {vi}: {len(ring)//16} corners, area/hexagon {A / hexA:.5f}, elong {el:.3f}")
+# ids that must never change (../test/frozen_ids.json, never regenerated)
+import json
+from pathlib import Path
+F = json.loads((Path(__file__).parent.parent / 'test/frozen_ids.json').read_text())
+wrong = sum(f'{lonlat_to_id([p["lonlat"]], int(r))[0]:016x}' != i for p in F['points'] for r, i in p['ids'].items())
+wrong += sum(f'{lonlat_to_id([c["centre"]], c["res"])[0]:016x}' != c['id'] for c in F['cells'])
+print(f"frozen ids: {wrong} wrong of {sum(len(p['ids']) for p in F['points']) + len(F['cells'])}")
+assert wrong == 0

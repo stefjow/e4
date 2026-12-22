@@ -1,6 +1,6 @@
 {
   "name": "e4-js",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "E4: an equal-area hexagonal discrete global grid (aperture 4, IVEA projection) with quadtree cell ids",
   "keywords": ["dggs", "discrete-global-grid", "hexagon", "equal-area", "grid", "geospatial", "gis", "spatial-index", "icosahedron", "map"],
   "license": "Apache-2.0",
@@ -16,7 +16,7 @@
   "types": "./dist/e4.d.ts",
   "files": ["dist"],
   "scripts": {
-    "test": "node test/compare.ts && node test/hierarchy.ts && node test/ids.ts && node test/region.ts && node test/pentagons.ts",
+    "test": "node test/compare.ts && node test/hierarchy.ts && node test/ids.ts && node test/weights.ts && node test/region.ts && node test/pentagons.ts",
     "typecheck": "tsc --noEmit -p .",
     "build:lib": "tsc -p tsconfig.lib.json",
     "build": "node demo/build.mjs",
@@ -25,7 +25,6 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "a5-js": "^1.0.0",
     "esbuild": "^0.28.2",
     "maplibre-gl": "^6.23.0",
     "typescript": "^7.1.2"

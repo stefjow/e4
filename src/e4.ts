@@ -421,36 +421,49 @@ export class HexGrid {
   }
 
   /**
-   * Children at res + 1 with the share of each child's area that lies inside this cell:
-   * the centre child (same centre) lies fully inside, the 6 (pentagon: 5) children on the edges exactly half.
-   * Area-weighted parent mean = sum(weight * childArea * value) / sum(weight * childArea).
-   * With equalPentagons the halves are only approximate, see cellToParents. Empty at the finest resolution.
+   * Cells at a finer resolution that overlap this cell, with the share of each one's area that lies inside it. At every
+   * depth these are only 1 (whole cells) and 0.5 (cells cut in half by an edge). One level down: the centre child and
+   * the 6 (pentagon: 5) children on the edges. Default: one level down; empty at the finest resolution.
+   * Area-weighted mean = sum(weight * childArea * value) / sum(weight * childArea).
+   * With equalPentagons the shares are only approximate, see cellToParents.
    */
-  cellToChildren(c: Cell): { cell: Cell; weight: number }[] {
-    if (c.res >= MAX_RES) return [];
-    const centre = this.canonical(c.res + 1, c.face, this.weights(c).map(x => 2 * x) as W3);
-    const key = cellKey(c);
-    const share = (child: Cell) => (this.equalPentagons ? this.cellToParents(child).find(p => cellKey(p.cell) === key)!.weight : 0.5);
-    return [{ cell: centre, weight: 1 }, ...this.neighbors(centre).map(cell => ({ cell, weight: share(cell) }))];
+  cellToChildren(c: Cell, res?: number): { cell: Cell; weight: number }[] {
+    if (res === undefined) { if (c.res >= MAX_RES) return []; res = c.res + 1; }
+    if (!Number.isInteger(res) || res < c.res || res > MAX_RES) throw new RangeError(`child resolution must be an integer from ${c.res} to ${MAX_RES}, got ${res}`);
+    // walk outwards from the child in the centre; the cells that overlap a cell are connected
+    const d = 2 ** (res - c.res), key = cellKey(c), centre = this.canonical(res, c.face, this.weights(c).map(x => d * x) as W3);
+    const seen = new Set([cellKey(centre)]), queue = [centre], out: { cell: Cell; weight: number }[] = [];
+    for (let h = 0; h < queue.length; h++) {
+      const share = this.cellToParents(queue[h], c.res).find(p => cellKey(p.cell) === key);
+      if (!share) continue;
+      out.push({ cell: queue[h], weight: share.weight });
+      if (share.weight === 1) for (const m of this.neighbors(queue[h])) { const k = cellKey(m); if (!seen.has(k)) { seen.add(k); queue.push(m); } }
+    }
+    return out;
   }
 
   /**
-   * Parents at res - 1 with the share of this cell's area inside each: one parent (1) or two (0.5 each).
-   * With equalPentagons the grid of each resolution is shifted a little, so 0.5 is approximate (see README), and a
-   * cell between a pentagon and a hexagon lies with 3n^2 / (5n^2 + 1) of its area in the pentagon (n = 2^(res - 1)).
-   * Empty at resolution 0.
+   * Cells at a coarser resolution that this cell overlaps, with the share of this cell's area inside each: one cell (1)
+   * or two (0.5 each), at any depth. This is the direct share, not a product of one-level steps. Default: one level up;
+   * empty at resolution 0.
+   * With equalPentagons the grid of each resolution is shifted a little, so the shares are approximate (see README). For
+   * one level, a cell between a pentagon and a hexagon lies with 3n^2 / (5n^2 + 1) of its area in the pentagon (n = 2^res).
    */
-  cellToParents(c: Cell): { cell: Cell; weight: number }[] {
-    if (c.res === 0) return [];
-    const w = this.weights(c);
-    const odd = [0, 1, 2].filter(x => w[x] % 2 !== 0);
-    if (odd.length === 0) return [{ cell: this.canonical(c.res - 1, c.face, w.map(x => x / 2) as W3), weight: 1 }];
-    const d: W3 = [0, 0, 0]; d[odd[0]] = 1; d[odd[1]] = -1;      // c = (p1 + p2) / 2 with p2 - p1 = 2d
-    const parents = [-1, 1].map(s => ({ cell: this.canonical(c.res - 1, c.face, w.map((x, k) => (x + s * d[k]) / 2) as W3), weight: 0.5 }));
-    if (this.equalPentagons) {
+  cellToParents(c: Cell, res?: number): { cell: Cell; weight: number }[] {
+    if (res === undefined) { if (c.res === 0) return []; res = c.res - 1; }
+    if (!Number.isInteger(res) || res < 0 || res > c.res) throw new RangeError(`parent resolution must be an integer from 0 to ${c.res}, got ${res}`);
+    // The centre lies in a small triangle of the coarse lattice, with the remainders r = w mod d as coordinates. The
+    // nearest corner is the parent. A tie means that the centre is on the edge between two parents, which halves the
+    // cell. All three can not tie, because d is not divisible by 3.
+    const d = 2 ** (c.res - res), w = this.weights(c), q = w.map(x => Math.floor(x / d)), r = w.map(x => x % d);
+    const sum = r[0] + r[1] + r[2];                                  // 0: on a lattice point, d: upward, 2d: downward triangle
+    if (sum === 0) return [{ cell: this.canonical(res, c.face, q as W3), weight: 1 }];
+    const best = sum === d ? Math.max(...r) : Math.min(...r), near = [0, 1, 2].filter(x => r[x] === best);
+    const parents = near.map(x => ({ cell: this.canonical(res, c.face, q.map((v, k) => v + ((k === x) === (sum === d) ? 1 : 0)) as W3), weight: 1 / near.length }));
+    if (this.equalPentagons && d === 2 && parents.length === 2) {
       const pent = parents.map(p => this.isPentagon(p.cell));
       if (pent[0] !== pent[1]) {
-        const n = 2 ** (c.res - 1), wp = 3 * n * n / (5 * n * n + 1);
+        const n = 2 ** res, wp = 3 * n * n / (5 * n * n + 1);
         parents.forEach((p, k) => { p.weight = pent[k] ? wp : 1 - wp; });
       }
     }
@@ -678,10 +691,16 @@ export const gridRing = (id: string, k: number): string[] => GRID.gridRing(idToC
  * straight in lon/lat. Across the antimeridian use continuous longitudes (170 -> 190) or split the polygon at +-180.
  */
 export const polygonToCells = (polygon: LonLat[][], res: number): string[] => GRID.polygonToCells(polygon, res).map(cellToId);
-/** children at res + 1 with the share of each child's area inside this cell (centre child 1, edge children 0.5) */
-export const cellToChildren = (id: string) => GRID.cellToChildren(idToCell(id)).map(({ cell, weight }) => ({ id: cellToId(cell), weight }));
-/** parents at res - 1 with the share of this cell's area inside each (one parent: 1, two parents: 0.5 each) */
-export const cellToParents = (id: string) => GRID.cellToParents(idToCell(id)).map(({ cell, weight }) => ({ id: cellToId(cell), weight }));
+/**
+ * the cells at a finer resolution (default: one level down) that overlap this cell, with the share of each one's area
+ * inside it: 1 for whole cells, 0.5 for cells on an edge
+ */
+export const cellToChildren = (id: string, res?: number): { id: string; weight: number }[] => GRID.cellToChildren(idToCell(id), res).map(({ cell, weight }) => ({ id: cellToId(cell), weight }));
+/**
+ * the cells at a coarser resolution (default: one level up) that this cell overlaps, with the share of this cell's area
+ * inside each: one cell with 1 or two with 0.5
+ */
+export const cellToParents = (id: string, res?: number): { id: string; weight: number }[] => GRID.cellToParents(idToCell(id), res).map(({ cell, weight }) => ({ id: cellToId(cell), weight }));
 /** the one parent of a cell in the id tree at a coarser resolution (default: one level up) */
 export const treeParent = (id: string, res?: number): string => cellToId(GRID.treeParent(idToCell(id), res));
 /** the descendants of a cell in the id tree at a finer resolution (default: one level down), in id order: 4 per level */
