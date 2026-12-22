@@ -294,4 +294,4 @@ sea; E4 maximises the smallest vertex-to-land distance instead.
 
 ## License
 
-[Apache-2.0](LICENSE)
+Copyright 2026 Stefan Weingärtner. Licensed under [Apache-2.0](LICENSE).

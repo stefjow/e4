@@ -1,3 +1,5 @@
+// Copyright 2026 Stefan Weingärtner. SPDX-License-Identifier: Apache-2.0
+//
 // E4: equal-area hexagon grid on an icosahedron, aperture 4.
 // TypeScript version of ../python/e4.py (see ../README.md for the maths and the measurements).
 //

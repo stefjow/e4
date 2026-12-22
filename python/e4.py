@@ -1,3 +1,4 @@
+# Copyright 2026 Stefan Weingärtner. SPDX-License-Identifier: Apache-2.0
 """E4: equal-area hexagon grid on an icosahedron, aperture 4 (reference implementation of ../src/e4.ts).
 
 Projection: sphere -> face plane, IVEA (vertex-oriented great circles, van Leeuwen & Strebe 2006), equal area.
