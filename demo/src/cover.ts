@@ -105,11 +105,11 @@ function coverCells(req: CoverRequest) {
   const dens = densFor(req.res);
   const features: GeoJSON.Feature[] = keep.map(c => {
     const ring = grid.cellToBoundaryVec(c, dens);
-    const { el, area } = shapeOf(dens > 1 ? ring.filter((_, k) => k % dens === 0) : ring);
+    const { el } = shapeOf(dens > 1 ? ring.filter((_, k) => k % dens === 0) : ring);
     const [lon, lat] = grid.cellToLonLat(c);
     return {
       type: 'Feature',
-      properties: { id: cellToId(c), res: c.res, el, area, pent: grid.isPentagon(c) ? 1 : 0, lon, lat },
+      properties: { id: cellToId(c), res: c.res, el, area: grid.areaKm2(c), pent: grid.isPentagon(c) ? 1 : 0, lon, lat },
       geometry: { type: 'Polygon', coordinates: [toRing(ring.map(vecToLonLat))] },
     };
   });

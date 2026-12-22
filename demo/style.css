@@ -38,8 +38,13 @@ button {
 }
 button:hover { border-color: var(--accent); color: var(--accent); }
 
-#legend .ramp { height: 8px; border-radius: 4px;
+#legend .ramp { position: relative; height: 8px; border-radius: 4px; margin-top: 18px;
   background: linear-gradient(90deg, var(--accent), var(--flame-core)); }
+/* value of the cell under the pointer: a line across the ramp with the number above it, kept inside the panel */
+#legend .mark i { position: absolute; top: -3px; left: calc(var(--at) * 100%); width: 2px; height: 14px; margin-left: -1px;
+  border-radius: 1px; background: var(--ink); box-shadow: 0 0 0 1.5px #111a20; }
+#legend .mark b { position: absolute; bottom: calc(100% + 4px); left: clamp(17px, calc(var(--at) * 100%), calc(100% - 17px));
+  transform: translateX(-50%); font: 500 11px/12px var(--mono); color: var(--ink); }
 #legend .ticks { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 3px; }
 .status { color: var(--flame-core); font-family: var(--mono); font-size: 11px; min-height: 1em; }
 

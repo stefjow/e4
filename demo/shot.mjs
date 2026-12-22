@@ -45,6 +45,12 @@ const waitReady = async (minId = 0) => {
 let st = await waitReady();
 if (action) { const id = st?.id ?? 0; await evaluate(action); await sleep(500); st = await waitReady(id); }
 await sleep(800);
+// SHOT_MOUSE=700,400 moves the mouse pointer there before the screenshot
+if (process.env.SHOT_MOUSE) {
+  const [x, y] = process.env.SHOT_MOUSE.split(',').map(Number);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - 5, y }); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await sleep(500);
+}
 console.log('status', JSON.stringify(st));
 const shot = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(out, Buffer.from(shot.result.data, 'base64'));

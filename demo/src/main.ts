@@ -9,7 +9,7 @@ const ui = {
   fixed: $<HTMLInputElement>('fixed'), fixedRes: $<HTMLInputElement>('fixed-res'), fixedVal: $('fixed-val'),
   color: $<HTMLInputElement>('color'), parent: $<HTMLInputElement>('parent'),
   opacity: $<HTMLInputElement>('opacity'), opacityVal: $('opacity-val'),
-  pent: $<HTMLButtonElement>('pent'), info: $('info'), legend: $('legend'),
+  pent: $<HTMLButtonElement>('pent'), info: $('info'), legend: $('legend'), mark: $('mark'),
   panel: $('panel'), toggle: $<HTMLButtonElement>('toggle'), summary: $('summary'),
 };
 // phones: the panel body folds out from a one-line header (CSS hides the toggle on wide screens)
@@ -18,7 +18,8 @@ ui.toggle.onclick = () => ui.toggle.setAttribute('aria-expanded', String(ui.pane
 const ACCENT = '#4fd6c2', CORE = '#f6c548', GROUND = '#0a1014';
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 // elongation colour ramp: round = accent, 1.25 = yellow (the largest value in E4 is 1.21)
-const EL_COLOR: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['get', 'el'], 1.0, ACCENT, 1.25, CORE];
+const EL_MAX = 1.25;
+const EL_COLOR: maplibregl.ExpressionSpecification = ['interpolate', ['linear'], ['get', 'el'], 1.0, ACCENT, EL_MAX, CORE];
 
 const params = new URLSearchParams(location.hash.slice(1));
 const map = new maplibregl.Map({
@@ -134,6 +135,7 @@ function setHover(f: maplibregl.MapGeoJSONFeature | null) {
   if (hovered) map.setFeatureState(hovered, { hover: false });
   hovered = f && f.id !== undefined ? { source: 'cells', id: f.id } : null;
   if (hovered) map.setFeatureState(hovered, { hover: true });
+  ui.mark.hidden = !f;
   if (!f) { ui.info.hidden = true; return; }
   const p = f.properties as Record<string, number | string>;
   ui.info.hidden = false;
@@ -141,6 +143,9 @@ function setHover(f: maplibregl.MapGeoJSONFeature | null) {
        resolution ${p.res}<br>
        centre ${Number(p.lat).toFixed(4)}°, ${Number(p.lon).toFixed(4)}°<br>
        area ${fmtArea(Number(p.area))} · elongation <b>${Number(p.el).toFixed(3)}</b>`;
+  // the same value on the legend
+  ui.mark.style.setProperty('--at', String(Math.max(0, Math.min(1, (Number(p.el) - 1) / (EL_MAX - 1)))));
+  ui.mark.querySelector('b')!.textContent = Number(p.el).toFixed(3);
 }
 map.on('mousemove', e => {
   if (map.getLayer('cells-fill')) setHover(map.queryRenderedFeatures(e.point, { layers: ['cells-fill'] })[0] ?? null);
