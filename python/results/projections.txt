@@ -1,9 +1,8 @@
 400000 random points; scale ratio = elongation of a small cell
 
-map                                                                      scale ratio median / p90 / p99 / max    omega max   area error   E4 minus this map: median / max
-ISEA (Snyder 1992), great circles through the face centre straight       1.167 / 1.287 / 1.330 / 1.353            17.25 deg   1.4e-10       13.9 km /  74.6 km
-RTEA, great circles through the edge midpoint straight                   1.153 / 1.231 / 1.270 / 1.292            14.64 deg   1.7e-10        8.6 km /  31.8 km
-IVEA, great circles through the vertex straight                          1.154 / 1.195 / 1.210 / 1.214            11.11 deg   1.1e-10        4.5 km /  15.1 km
-E4                                                                       1.157 / 1.192 / 1.205 / 1.212            11.02 deg   1.4e-10        0.0 km /   0.0 km
+map                                                                      scale ratio median / p90 / p99 / max    omega max   area error   distance to IVEA: median / max
+ISEA (Snyder 1992), great circles through the face centre straight       1.167 / 1.287 / 1.330 / 1.353            17.25 deg   1.4e-10        9.7 km /  59.6 km
+RTEA, great circles through the edge midpoint straight                   1.153 / 1.231 / 1.270 / 1.292            14.64 deg   1.7e-10        6.6 km /  37.0 km
+IVEA = E4, great circles through the vertex straight                     1.154 / 1.195 / 1.210 / 1.214            11.11 deg   5.7e-11        0.0 km /   0.0 km
 
 (distances in the face plane, where a face edge is 7674 km long)

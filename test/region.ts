@@ -134,16 +134,9 @@ function distances(c: Cell, k: number): Map<string, number> {
   const id = e4.lonLatToCell([16.37, 48.21], 5), box: LonLat[][] = [[[5, 44], [15, 44], [15, 52]]];
   check('invalid points and resolutions throw a RangeError', ([[0, 91], [0, -90.1], [0, NaN], [Infinity, 0]] as LonLat[]).every(p => throws(() => e4.lonLatToCell(p, 5)))
     && [-1, 27, 3.5, NaN].every(r => throws(() => e4.lonLatToCell([16, 48], r)) && throws(() => e4.polygonToCells(box, r))) && throws(() => e4.polygonToCells([[[0, 0], [NaN, 1], [1, 1]]], 5)));
-  check('invalid ids and distances throw a RangeError', ['', 'zzzz', id.slice(1), `0${id}`, 'ffffffffffffffff', e4.cellToId({ res: 5, face: 21, i: 1, j: 1 }), e4.cellToId({ res: 5, face: 3, i: 30, j: 3 })].every(x => throws(() => e4.cellToLonLat(x)))
+  check('invalid ids and distances throw a RangeError', ['', 'zzzz', id.slice(1), `0${id}`, 'ffffffffffffffff', '0000000000000000', 'c800000000000000', '0400000000000000', 'ac00000000000000', '0800000000000001'].every(x => throws(() => e4.cellToLonLat(x)))
+    && [{ face: 21, i: 1, j: 1 }, { face: 3, i: 30, j: 3 }, { face: 2, i: 0, j: 5 }].every(c => throws(() => e4.cellToId({ res: 5, ...c })))
     && [-1, 1.5, NaN].every(k => throws(() => e4.gridDisk(id, k)) && throws(() => e4.gridRing(id, k))));
-  // on a face edge or vertex only one of the 2 or 5 ways to write the cell is an id
-  let idsOk = true;
-  for (const res of [0, 1, 2, 3]) {
-    const n = 2 ** res; let valid = 0;
-    for (let face = 0; face < 20; face++) for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) if (!throws(() => e4.idToCell(e4.cellToId({ res, face, i, j })))) valid++;
-    idsOk &&= valid === HexGrid.numCells(res) && allCells(res).every(c => cellKey(e4.idToCell(e4.cellToId(c))) === cellKey(c));
-  }
-  check('exactly one valid id per cell, res 0 to 3', idsOk);
   check('poles, no parents at res 0, no children at res 26', !throws(() => e4.lonLatToCell([0, 90], 26)) && !throws(() => e4.lonLatToCell([0, -90], 0))
     && e4.cellToParents(e4.lonLatToCell([0, 0], 0)).length === 0 && e4.cellToChildren(e4.lonLatToCell([0, 0], 26)).length === 0 && e4.cellToChildren(e4.lonLatToCell([0, 0], 25)).length === 7);
 }

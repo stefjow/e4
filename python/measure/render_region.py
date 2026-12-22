@@ -1,5 +1,5 @@
 """Side-by-side picture: A5 cells vs equal-area hexagon grid(s) over Austria, coloured by elongation.
-usage: python measure/render_region.py <a5.json> <res> <out.png> [coeffs.npy ...]
+usage: python measure/render_region.py <a5.json> <res> <out.png>
 (make the A5 json with: node measure/region_a5.mjs 9 11.0 19.0 45.6 50.0 0.03 <a5.json>)
 """
 import json, sys
@@ -10,7 +10,8 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
 sys.path.insert(0, __file__.rsplit('/', 2)[0])
 from gridmetrics import lonlat_to_xyz, laea, cell_metrics, R_EARTH
-from e4 import Projection, Flow, HexGrid
+from e4 import Projection, HexGrid
+from altproj import ApexProjection
 
 LON0, LON1, LAT0, LAT1 = 13.3, 16.7, 46.8, 48.7
 C = lonlat_to_xyz(np.array([[15.0, 47.75]]))[0]
@@ -18,15 +19,13 @@ C = lonlat_to_xyz(np.array([[15.0, 47.75]]))[0]
 a5 = [lonlat_to_xyz(np.array(r)) for r in json.load(open(sys.argv[1]))]
 res, out = int(sys.argv[2]), sys.argv[3]
 panels = [("A5 (res 9)", a5)]
-lon, lat = np.meshgrid(np.arange(LON0, LON1, 0.04), np.arange(LAT0, LAT1, 0.04))
+lon, lat = np.meshgrid(np.arange(LON0 - 0.2, LON1 + 0.2, 0.04), np.arange(LAT0 - 0.15, LAT1 + 0.15, 0.04))
 pts = lonlat_to_xyz(np.c_[lon.ravel(), lat.ravel()])
-for spec in [None] + sys.argv[4:]:
-    flow = Flow(np.load(spec), steps=4) if spec else Flow()
-    g = HexGrid(Projection(flow), res)
+for name, proj in (("ISEA (Snyder)", ApexProjection('O')), ("E4", Projection())):
+    g = HexGrid(proj, res)
     _, _, centers = g.point_to_cell(pts)
     uniq = dict(zip(g.cell_key(centers), centers))
-    name = f"hexagons res {res}, " + ("ISEA (Snyder)" if spec is None else "E4")
-    panels.append((name, [g.boundary(c, dens=3) for c in uniq.values()]))
+    panels.append((f"hexagons res {res}, {name}", [g.boundary(c, dens=3) for c in uniq.values()]))
 
 fig, axes = plt.subplots(1, len(panels), figsize=(6 * len(panels), 5.2))
 cmap, norm = plt.get_cmap('magma_r'), matplotlib.colors.Normalize(1.0, 1.8)

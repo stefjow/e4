@@ -46,6 +46,10 @@ check('faces', JSON.stringify(FACES) === JSON.stringify(ref.faces));
   });
   check('lon/lat -> vector vs python', eV < 1e-15, eV.toExponential(2));
   check('lon/lat round trip', eB < 1e-14, eB.toExponential(2));
+  // next to the poles, where asin(z) would lose half of the digits
+  let eP = 0;
+  for (const d of [1e-3, 1e-6, 1e-9, 1e-12]) for (const s of [1, -1]) { const v: Vec3 = [d * 0.6, d * 0.8, s * Math.sqrt(1 - d * d)]; eP = Math.max(eP, maxAbs(lonLatToVec(vecToLonLat(v)), v)); }
+  check('lon/lat round trip next to the poles', eP < 1e-15, eP.toExponential(2));
 }
 
 const proj = new Projection();
@@ -59,6 +63,16 @@ ref.points.forEach((p: Vec3, k: number) => {
 check('forward face', faceOk);
 check('forward xy vs python', eF < 1e-12, eF.toExponential(2));
 check('round trip', eB < 1e-12, eB.toExponential(2));
+
+// a second implementation: PROJ 9.9, +proj=ivea with E4's orientation (python/make_proj_reference.py). Its net places the
+// faces elsewhere, so compare distances between points on the same face.
+{
+  const pj = JSON.parse(readFileSync(new URL('./reference_proj.json', import.meta.url), 'utf8')) as { lonlat: LonLat; xy: [number, number] }[];
+  const pts = pj.map(({ lonlat, xy }) => ({ ...proj.forward(lonLatToVec(lonlat)), xy }));
+  let eD = 0, n = 0;
+  for (const a of pts) for (const b of pts) if (a !== b && a.face === b.face) { n++; eD = Math.max(eD, Math.abs(Math.hypot(a.x - b.x, a.y - b.y) * 6371007.180918474 - Math.hypot(a.xy[0] - b.xy[0], a.xy[1] - b.xy[1]))); }
+  check('distances in the face plane vs PROJ ivea', n >= 200 && eD < 1e-6, `${n} point pairs, max ${eD.toExponential(2)} m`);
+}
 
 const grid = new HexGrid(proj);
 for (const res of [3, 9, 15]) {
@@ -139,12 +153,11 @@ check('id round trip', cellKey(idToCell(cellToId(c0))) === cellKey(c0), cellToId
 // timing
 const t0 = performance.now();
 let cnt = 0;
-const cache = new Map();
 const start = grid.lonLatToCell([16.37, 48.21], 10);
 const seen = new Map([[cellKey(start), start]]), queue = [start];
 while (queue.length && seen.size < 5000) for (const m of grid.neighbors(queue.shift()!)) if (!seen.has(cellKey(m))) { seen.set(cellKey(m), m); queue.push(m); }
 const t1 = performance.now();
-for (const c of seen.values()) { grid.cellToBoundary(c, 1, cache); cnt++; }
+for (const c of seen.values()) { grid.cellToBoundary(c); cnt++; }
 const t2 = performance.now();
 console.log(`timing: BFS ${seen.size} cells ${(t1 - t0).toFixed(0)} ms, boundaries ${(t2 - t1).toFixed(0)} ms (${((t2 - t1) / cnt * 1000).toFixed(0)} us/cell)`);
 process.exit(failed ? 1 : 0);

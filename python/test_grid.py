@@ -1,4 +1,5 @@
-"""Consistency tests: point lies inside its cell polygon; pentagon areas; equal-area via Jacobian."""
+"""Consistency tests: equal area via the Jacobian; closed form vs the general construction in measure/altproj.py;
+point lies inside its cell polygon; pentagon areas. usage: python test_grid.py"""
 import sys
 import numpy as np
 from matplotlib.path import Path
@@ -6,9 +7,14 @@ from e4 import *
 from gridmetrics import laea, cell_metrics
 from checks import jac_stats
 
-flow = Flow(np.load(sys.argv[1]), steps=4) if len(sys.argv) > 1 else Flow()
-proj = Projection(flow)
+proj = Projection()
 jac_stats(proj, n=20000)
+sys.path.insert(0, __file__.rpartition('/')[0] + '/measure' if '/' in __file__ else 'measure')
+from altproj import ApexProjection
+w = np.random.default_rng(4).normal(size=(200000, 3)); w /= np.linalg.norm(w, axis=1)[:, None]
+(f1, xy1), (f2, xy2) = proj.forward(w), ApexProjection('X').forward(w)
+print(f"closed form vs general construction: same faces {(f1 == f2).all()}, max difference {np.abs(xy1 - xy2).max():.1e}, "
+      f"inverse {np.abs(proj.inverse(f1, xy1) - w).max():.1e}")
 g = HexGrid(proj, 6)
 rng = np.random.default_rng(3)
 v = rng.normal(size=(1500, 3)); v /= np.linalg.norm(v, axis=1)[:, None]

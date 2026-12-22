@@ -2,16 +2,15 @@
 import json
 from pathlib import Path
 import numpy as np
-from e4 import Projection, Flow, HexGrid, VERTS, FACES, VERT0_LAT, VERT0_LON, VERT0_AZ, lonlat_to_xyz
+from e4 import Projection, HexGrid, VERTS, FACES, VERT0_LAT, VERT0_LON, VERT0_AZ, lonlat_to_xyz, xyz_to_lonlat, lonlat_to_id, id_to_lonlat
 
 HERE = Path(__file__).parent
-coef = np.load(HERE / 'fits/deg2_p4.npy')
-proj = Projection(Flow(coef, steps=4))
+proj = Projection()
 rng = np.random.default_rng(99)
 v = rng.normal(size=(500, 3)); v /= np.linalg.norm(v, axis=1)[:, None]
 face, xy = proj.forward(v)
 back = proj.inverse(face, xy)
-ref = dict(orientation=[VERT0_LAT, VERT0_LON, VERT0_AZ], flow=coef.tolist(), steps=4,
+ref = dict(orientation=[VERT0_LAT, VERT0_LON, VERT0_AZ],
            verts=VERTS.tolist(), faces=FACES.tolist(),
            points=v.tolist(), face=face.tolist(), xy=xy.tolist(), back=back.tolist(), cells={}, rings={})
 for res in (3, 9, 15):
@@ -41,5 +40,13 @@ for res in (2, 6, 13):
 ll = np.c_[rng.uniform(-180, 180, 200), np.degrees(np.arcsin(rng.uniform(-1, 1, 200)))]
 ll = np.r_[ll, [[0, 90], [10, -90], [-120, 0], [16.37, 48.21], [77, 45], [-33, -45]]]
 ref['lonlat'], ref['lonlat_xyz'] = ll.tolist(), lonlat_to_xyz(ll).tolist()
+# cell ids: random points, and points on lattice positions of face edges and vertices, where a cell can be written in several faces
+edge = [((n - k) * VERTS[u] + k * VERTS[w]) for f in FACES for u, w in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])) for n, k in ((8, 1), (8, 4), (8, 7))]
+edge = np.array(edge) / np.linalg.norm(edge, axis=1)[:, None]
+pl = np.r_[ll, xyz_to_lonlat(np.r_[edge, VERTS])]
+ref['ids'] = dict(lonlat=pl.tolist(), res={})
+for res in (0, 1, 2, 3, 6, 9, 10, 13, 14, 20, 26):
+    ids = lonlat_to_id(pl, res)
+    ref['ids']['res'][res] = dict(id=[f'{i:016x}' for i in ids], center=id_to_lonlat(ids).tolist())
 json.dump(ref, open(HERE.parent / 'test/reference.json', 'w'))
 print('ok', len(ref['rings']['6']))

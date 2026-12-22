@@ -1,12 +1,12 @@
-"""Shape distortion of equal-area icosahedron face maps: ISEA, RTEA, IVEA (altproj.py) and E4.
+"""Shape distortion of equal-area icosahedron face maps: ISEA and RTEA (altproj.py), and IVEA, which E4 uses.
 
 For each map: the ratio of the two principal scale factors at random points (= the elongation of a small cell there,
-whatever the lattice) and the maximum angular deformation omega. Also how far E4's map is from each of the others.
+whatever the lattice) and the maximum angular deformation omega. Also how far the IVEA map is from the others.
 usage: python measure/compare_projections.py [n-points]"""
 import sys
 import numpy as np
 sys.path.insert(0, __file__.rsplit('/', 2)[0])
-from e4 import Projection, Flow, R_IN, R_EARTH_KM
+from e4 import Projection, R_IN, R_EARTH_KM
 from altproj import ApexProjection
 
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 400000
@@ -16,12 +16,11 @@ e1 = np.cross([0, 0, 1.0], v); e1 /= np.linalg.norm(e1, axis=1)[:, None]
 e2 = np.cross(v, e1)
 maps = [('ISEA (Snyder 1992), great circles through the face centre straight', ApexProjection('O')),
         ('RTEA, great circles through the edge midpoint straight', ApexProjection('M')),
-        ('IVEA, great circles through the vertex straight', ApexProjection('X')),
-        ('E4', Projection(Flow(np.load(__file__.rsplit('/', 2)[0] + '/fits/deg2_p4.npy'), steps=4)))]
+        ('IVEA = E4, great circles through the vertex straight', Projection())]
 h, edge = 1e-6, 2 * np.sqrt(3) * R_IN
 face_e4, xy_e4 = maps[-1][1].forward(v)
 print(f"{n} random points; scale ratio = elongation of a small cell\n")
-print(f"{'map':72s} scale ratio median / p90 / p99 / max    omega max   area error   E4 minus this map: median / max")
+print(f"{'map':72s} scale ratio median / p90 / p99 / max    omega max   area error   distance to IVEA: median / max")
 for name, p in maps:
     face, xy = p.forward(v)
     J, ok = np.zeros((n, 2, 2)), np.ones(n, bool)

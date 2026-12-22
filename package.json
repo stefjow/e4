@@ -1,24 +1,33 @@
 {
   "name": "e4-js",
-  "version": "0.2.0",
-  "description": "E4: an exactly equal-area hexagonal discrete global grid with round cells",
+  "version": "0.3.0",
+  "description": "E4: an equal-area hexagonal discrete global grid (aperture 4, IVEA projection) with quadtree cell ids",
+  "keywords": ["dggs", "discrete-global-grid", "hexagon", "equal-area", "grid", "geospatial", "gis", "spatial-index", "icosahedron", "map"],
   "license": "Apache-2.0",
-  "private": true,
+  "author": "stefjow",
+  "homepage": "https://stefjow.github.io/e4/",
+  "repository": { "type": "git", "url": "git+https://github.com/stefjow/e4.git" },
+  "bugs": "https://github.com/stefjow/e4/issues",
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/e4.ts"
+    ".": { "types": "./dist/e4.d.ts", "default": "./dist/e4.js" }
   },
+  "types": "./dist/e4.d.ts",
+  "files": ["dist"],
   "scripts": {
-    "test": "node test/compare.ts && node test/hierarchy.ts && node test/region.ts && node test/pentagons.ts",
+    "test": "node test/compare.ts && node test/hierarchy.ts && node test/ids.ts && node test/region.ts && node test/pentagons.ts",
     "typecheck": "tsc --noEmit -p .",
+    "build:lib": "tsc -p tsconfig.lib.json",
     "build": "node demo/build.mjs",
-    "serve": "python3 -m http.server --bind 127.0.0.1 8765 --directory demo/dist"
+    "serve": "python3 -m http.server --bind 127.0.0.1 8765 --directory demo/dist",
+    "prepack": "npm run build:lib"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "esbuild": "^0.28.2",
-    "typescript": "^7.1.2",
     "a5-js": "^1.0.0",
-    "maplibre-gl": "^6.23.0"
+    "esbuild": "^0.28.2",
+    "maplibre-gl": "^6.23.0",
+    "typescript": "^7.1.2"
   }
 }

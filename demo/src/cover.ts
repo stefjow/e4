@@ -109,14 +109,14 @@ function coverOurs(req: CoverRequest) {
     if (keep.length > req.maxCells) return { features: [], capped: true };
     for (const m of grid.neighbors(c)) { const k = cellKey(m); if (!seen.has(k)) { seen.set(k, m); queue.push(m); } }
   }
-  const cache = new Map<string, Vec3>(), dens = densFor(req.res);
+  const dens = densFor(req.res);
   const features: GeoJSON.Feature[] = keep.map(c => {
-    const ring = grid.cellToBoundaryVec(c, dens, cache);
+    const ring = grid.cellToBoundaryVec(c, dens);
     const { el, area } = shapeOf(dens > 1 ? ring.filter((_, k) => k % dens === 0) : ring);
     const [lon, lat] = grid.cellToLonLat(c);
     return {
       type: 'Feature',
-      properties: { id: cellToId(c), res: c.res, face: c.face, i: c.i, j: c.j, el, area, pent: grid.isPentagon(c) ? 1 : 0, lon, lat },
+      properties: { id: cellToId(c), res: c.res, el, area, pent: grid.isPentagon(c) ? 1 : 0, lon, lat },
       geometry: { type: 'Polygon', coordinates: [toRing(ring.map(vecToLonLat))] },
     };
   });

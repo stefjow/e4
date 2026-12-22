@@ -37,7 +37,7 @@ current = (e4.VERT0_LAT, e4.VERT0_LON, e4.VERT0_AZ)
 
 def verts(lat0, lon0, az):
     e4.VERT0_LAT, e4.VERT0_LON, e4.VERT0_AZ = lat0, lon0, az
-    return e4._icosahedron()[0]
+    return e4._icosahedron()
 
 def min_dist_km(V):
     d, _ = tree.query(V)

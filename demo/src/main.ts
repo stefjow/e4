@@ -145,7 +145,7 @@ function setHover(source: string, f: maplibregl.MapGeoJSONFeature | null) {
   ui.info.hidden = false;
   ui.info.innerHTML = source === 'cells'
     ? `<b>E4 ${p.pent ? 'pentagon' : 'hexagon'}</b> <code>${p.id}</code><br>
-       resolution ${p.res} · face ${p.face} · i ${p.i} · j ${p.j}<br>
+       resolution ${p.res}<br>
        centre ${Number(p.lat).toFixed(4)}°, ${Number(p.lon).toFixed(4)}°<br>
        area ${fmtArea(Number(p.area))} · elongation <b>${Number(p.el).toFixed(3)}</b>`
     : `<b>A5</b> <code>${p.id}</code><br>resolution ${p.res} · area ${fmtArea(Number(p.area))}<br>elongation <b>${Number(p.el).toFixed(3)}</b>`;
