@@ -2,7 +2,11 @@
 
 **A hexagon grid for the whole globe in which every hexagon has exactly the same area and stays close to round.**
 
-![A5, ISEA4H and E4 over Austria, coloured by elongation](docs/comparison_austria.png)
+![H3, A5 and E4 cells in Seoul and Sydney at the same scale. H3 cells are 24.9 km² in Seoul and 43.5 km² in Sydney, A5 cells are 32.4 km² and E4 cells 48.6 km² in both](docs/comparison.webp)
+
+*H3, A5 and E4 at the same scale. Seoul and Sydney are close to the extremes for H3; its cells are typically rounder
+(elongation 1.05) than those of E4 (1.15). Map: [OpenFreeMap](https://openfreemap.org) ©
+[OpenMapTiles](https://www.openmaptiles.org), data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.*
 
 E4 stands for **E**qual area and aperture **4**: each resolution has four times as many cells as the one before, so
 each resolution matches one web-map zoom level.
@@ -234,7 +238,7 @@ Land: [Natural Earth](https://www.naturalearthdata.com) (public domain).
 - `orient.py`: the orientation search
 - `authalic_coeffs.py`: the series for the authalic latitude
 - `checks.py`, `test_grid.py`: tests
-- `measure/`: comparison with A5 and H3, and with the ISEA and RTEA projections
+- `measure/`: comparison with A5 and H3, and with the ISEA and RTEA projections; `compare_grids.py` draws the picture above
 - `make_reference.py`, `make_proj_reference.py`: test vectors for the TypeScript library, from Python and from PROJ
 
 ```bash
