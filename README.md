@@ -14,17 +14,25 @@ each resolution matches one web-map zoom level.
 
 ## Why
 
-Existing grids are either round or equal-area:
+H3 cells are round, but their areas differ by a factor of two. A5 cells have equal areas, but are elongated.
+Equal-area hexagons on an icosahedron lie in between, and how round they are depends on the face projection:
 
 | grid | cell shape | area of the largest vs smallest cell | elongation median / p90 / max |
 |---|---|---|---|
 | [H3](https://h3geo.org) res 4 | hexagons | **0.60 / 1.19** of the mean | 1.05 / 1.13 / 1.25 |
 | [A5](https://a5geo.org) res 7 | pentagons | exactly equal | **1.67 / 1.75 / 1.81** |
-| ISEA4H res 7 (plain Snyder ISEA) | hexagons | exactly equal | 1.16 / 1.28 / 1.33 |
+| ISEA4H res 7 (Snyder's ISEA projection) | hexagons | exactly equal | 1.16 / 1.28 / 1.33 |
+| the same lattice with the RTEA projection | hexagons | exactly equal | 1.15 / 1.23 / 1.26 |
+| the same lattice with the IVEA projection | hexagons | exactly equal | 1.15 / 1.19 / 1.21 |
 | **E4 res 7** | hexagons | **exactly equal** | **1.16 / 1.19 / 1.21** |
 
 *Elongation* = √(λmax/λmin) of a cell's second-moment tensor (1 = regular hexagon), measured on the cells of
 20 000 random points (`python/measure/`). Areas are areas on the WGS84 ellipsoid.
+
+E4's hexagons are as round as those of the IVEA projection, which [DGGAL](https://github.com/ecere/dggal) uses for
+its aperture-3 and aperture-7 hexagon grids (see [Face projections compared](#face-projections-compared)). E4 is an
+aperture-4 grid: one resolution per web-map zoom level, an exact rule for how the levels stack, and all pentagons
+far out at sea.
 
 ## How it works
 
@@ -41,7 +49,8 @@ Existing grids are either round or equal-area:
    The flow is integrated with 4 steps of the implicit midpoint rule. That rule is symplectic, so in 2D the map is
    exactly area preserving (up to rounding), and its inverse is the same steps run backwards. The polynomial `P` has 9
    coefficients, fitted numerically to minimise elongation (`python/optimize.py`). Result: still exactly equal area,
-   maximum angular deformation 11.0°, elongation p90 1.19 and max 1.21.
+   maximum angular deformation 11.0°, elongation p90 1.19 and max 1.21. The IVEA projection reaches the same values
+   in closed form.
 3. **Orientation.** The icosahedron is rotated so that all 12 pentagons are at least 190 km from land
    (`python/orient.py`, see Barnes 2019 below).
 4. **Ellipsoid.** Longitude and latitude are WGS84. Each latitude is first converted to its authalic latitude
@@ -91,24 +100,51 @@ parent value (area-weighted) = (centre child + ½ · Σ edge children) / 4
 The library is a single file without dependencies: [`src/e4.ts`](src/e4.ts).
 
 ```ts
-import { lonLatToCell, cellToLonLat, cellToBoundary, cellNeighbors,
+import { lonLatToCell, cellToLonLat, cellToBoundary, cellNeighbors, gridDisk, gridRing, polygonToCells,
          cellToChildren, cellToParents, cellArea, getNumCells } from './src/e4.ts';
 
 const id = lonLatToCell([16.37, 48.21], 9);   // '4800000bb0000066'
 cellToLonLat(id);                             // centre [lon, lat]
 cellToBoundary(id);                           // closed ring [lon, lat][], longitudes unwrapped at ±180°
 cellNeighbors(id);                            // 6 ids (pentagons: 5)
+gridDisk(id, 2);                              // the cell and every cell within 2 steps: 19 ids, nearest first
+gridRing(id, 2);                              // only the cells exactly 2 steps away: 12 ids
+polygonToCells([[[9.5, 46.4], [17.2, 46.4], [17.2, 49.0], [9.5, 49.0]]], 9);   // cells with their centre in the polygon
 cellToChildren(id);                           // [{ id, weight: 1 }, 6 × { id, weight: 0.5 }]
 cellToParents(id);                            // [{ id, weight: 1 }] or 2 × { id, weight: 0.5 }
 cellArea(9);                                  // m²
 getNumCells(9);                               // 2,621,442
 ```
 
+**Polygons** for `polygonToCells` are lists of rings as in GeoJSON: the outline first, then holes. Edges are straight
+lines in lon/lat. A polygon across the antimeridian needs continuous longitudes (170 → 190) or has to be split at
+±180°. Austria at resolution 10 (1,726 cells) takes about 50 ms.
+
 **Cell ids** are 64 bits, written as 16 hex digits: `res` (5 bits) | `face` (5) | `i` (27) | `j` (27). Here
 `(i, j, 2^res − i − j)` are the cell centre's lattice coordinates on icosahedron face `face`. A centre on a face edge
 or vertex belongs to the lowest face index that contains it.
 
 Point → cell takes about 6 µs and a cell boundary about 15 µs (Node 26).
+
+## Pentagons
+
+By default the 12 pentagons have 5/6 of the hexagon area, as in every ISEA grid. `new HexGrid(undefined, { equalPentagons: true })`
+gives all `10·4^r + 2` cells of a resolution exactly the same area instead. It moves every point along the ray from
+the nearest icosahedron vertex, so that each pentagon grows by 6/5 and everything else shrinks by the same factor
+`5n²/(5n²+1)` (`pentagonWarp` in `src/e4.ts`). This is off by default because the shift depends on the resolution, so
+the levels no longer stack exactly (measured by `test/pentagons.ts`, default grid in brackets):
+
+| | equal pentagons | default |
+|---|---|---|
+| pentagon area / hexagon area | 1.0000 | 0.8333 |
+| elongation of the 5 cells around each pentagon | up to 1.25 | up to 1.18 |
+| elongation median / p90 / max, res 7 | 1.16 / 1.19 / 1.25 | 1.16 / 1.19 / 1.21 |
+| an edge child lies in its parent with | ½ ± 0.07 % (res 6, median), ½ ± 0.007 % (res 9) | exactly ½ |
+| the same within 5 cells of a pentagon | ½ ± 3.3 % | exactly ½ |
+| points that fall into a different cell than in the default grid | 0.15 % (res 6), 0.02 % (res 9) | |
+
+With the option, `cellToChildren` and `cellToParents` still return ½ for the split cells (and `3n²/(5n²+1)` ≈ 0.6
+between a pentagon and its edge children), which is then an approximation.
 
 ## Demo
 
@@ -133,7 +169,7 @@ Land: [Natural Earth](https://www.naturalearthdata.com) (public domain).
 - `orient.py`: the orientation search
 - `authalic_coeffs.py`: the series for the authalic latitude
 - `checks.py`, `test_grid.py`: tests
-- `measure/`: comparison with A5 and H3
+- `measure/`: comparison with A5 and H3, and with the ISEA, RTEA and IVEA projections
 - `make_reference.py`: test vectors for the TypeScript port
 
 ```bash
@@ -144,11 +180,13 @@ cd python && ../.venv/bin/python test_grid.py fits/deg2_p4.npy
 ## Tests
 
 `npm test` compares the TypeScript port with the Python reference (to about 1e-15) and checks the latitude
-conversion against the ellipsoid, neighbours, cell counts and the parent/child weights.
+conversion against the ellipsoid, neighbours, cell counts and the parent/child weights. It checks `gridDisk`,
+`gridRing` and `polygonToCells` against brute force, and the cell areas with and without equal pentagons.
 
 ## Limitations
 
-- The 12 pentagons have 5/6 of the hexagon area (all at sea).
+- The 12 pentagons have 5/6 of the hexagon area (all at sea). There is an option that makes them equal, see
+  [Pentagons](#pentagons).
 - The demo cannot draw above about 85° latitude (MapLibre globe).
 
 ## Related work and credits
@@ -162,9 +200,31 @@ for low angular distortion. Two earlier ideas lower distortion in a similar way:
 - Optimal-transport registration (Angenent et al. 2003, Haker et al. 2004) optimises over divergence-free flows,
   building on Moser (1965).
 
-What E4 adds, as far as we know, is applying this to the ISEA face map, with:
+E4 applies this to the ISEA face map, with:
 - a low-order polynomial stream function that vanishes on the face sub-triangle edges;
 - the symplectic implicit midpoint rule as integrator (Hairer et al. 2006).
+
+As far as we know that construction is new. Its result is not: it ends up very close to IVEA, see below.
+
+### Face projections compared
+
+ISEA, RTEA and IVEA are one construction with three different reference points. The great circles through the face
+centre (ISEA), the edge midpoint (RTEA) or the vertex (IVEA) become straight lines, and the distance along them is set
+so that areas are kept. This is how DGGAL implements all three. `python/measure/altproj.py` builds them on E4's
+lattice, and `compare_projections.py` measures the ratio of the two principal scale factors at 400 000 random points.
+That ratio is the elongation of a small cell.
+
+| face map | scale ratio median / p90 / p99 / max | max. angular deformation | distance to E4's map, median / max |
+|---|---|---|---|
+| ISEA (Snyder 1992) | 1.167 / 1.287 / 1.330 / 1.353 | 17.3° | 14 km / 75 km |
+| RTEA | 1.153 / 1.231 / 1.270 / 1.292 | 14.6° | 9 km / 32 km |
+| IVEA (van Leeuwen & Strebe 2006) | 1.154 / 1.195 / 1.210 / 1.214 | 11.1° | 4.5 km / 15 km |
+| E4 | 1.157 / 1.192 / 1.205 / 1.212 | 11.0° | |
+
+The flow that E4 fits numerically ends up within 15 km of the IVEA map and is no rounder. IVEA has a closed form,
+while E4's flow needs a few Newton steps per point. The ISEA row reproduces the maximum that Snyder (1992) gives,
+17.27°. RTEA is Snyder's construction on the rhombic triacontahedron, on which Liang et al. (2022) build an
+aperture-4 hexagon grid; it is measured here the way DGGAL lays it out, on the icosahedron net.
 
 The orientation follows Fuller's Dymaxion and Barnes (2019), who found icosahedron orientations with all vertices at
 sea; E4 maximises the smallest vertex-to-land distance instead.
@@ -173,6 +233,7 @@ sea; E4 maximises the smallest vertex-to-land distance instead.
 - Snyder, J. P. (1992). An equal-area map projection for polyhedral globes. *Cartographica* 29(1), 10–21. [doi](https://doi.org/10.3138/27H7-8K88-4882-1752)
 - Sahr, K., White, D., Kimerling, A. J. (2003). Geodesic discrete global grid systems. *Cartography and Geographic Information Science* 30(2), 121–134. [doi](https://doi.org/10.1559/152304003100011090)
 - van Leeuwen, D., Strebe, D. (2006). A "slice-and-dice" approach to area equivalence in polyhedral map projections. *CaGIS* 33(4), 269–286. [doi](https://doi.org/10.1559/152304006779500687)
+- Liang, X., Ben, J., Wang, R., Liang, Q., Huang, X., Ding, J. (2022). Construction of rhombic triacontahedron discrete global grid systems. *International Journal of Digital Earth* 15(1), 1760–1783. [doi](https://doi.org/10.1080/17538947.2022.2130459)
 - Dyer, J. A., Snyder, J. P. (1989). Minimum-error equal-area map projections. *The American Cartographer* 16(1), 39–46. [doi](https://doi.org/10.1559/152304089783875613)
 - Strebe, D. (2019). A bevy of area-preserving transforms for map projection designers. *CaGIS* 46(3), 260–276. [doi](https://doi.org/10.1080/15230406.2018.1452632)
 - Petroff, M. A. (2021). A square equal-area map projection with low angular distortion, minimal cusps, and closed-form solutions. *ACM TSAS* 7(4). [doi](https://doi.org/10.1145/3460521)

@@ -9,7 +9,7 @@
     ".": "./src/e4.ts"
   },
   "scripts": {
-    "test": "node test/compare.ts && node test/hierarchy.ts",
+    "test": "node test/compare.ts && node test/hierarchy.ts && node test/region.ts && node test/pentagons.ts",
     "typecheck": "tsc --noEmit -p .",
     "build": "node demo/build.mjs",
     "serve": "python3 -m http.server --bind 127.0.0.1 8765 --directory demo/dist"

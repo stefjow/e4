@@ -253,6 +253,27 @@ export class Projection {
   }
 }
 
+// ------------------------------------------------------------------ equal-area pentagons (optional)
+/**
+ * In the face plane a pentagon has 5/6 of a hexagon's area. This map of the face plane onto itself gives every cell
+ * of resolution n = 2^res the same area. Each third of a face (the part nearest to one vertex X) is mapped onto
+ * itself along the rays from X. With s = 0 at X and s = 1 on the far side (face centre to edge midpoints), the
+ * pentagon is s <= 1/n, and
+ *   s'^2 = 6 n^2 s^2 / (5 n^2 + 1)          inside the pentagon  (areas times 6/5 a)
+ *   s'^2 = (5 n^2 s^2 + 1) / (5 n^2 + 1)    outside              (areas times a),   a = 5 n^2 / (5 n^2 + 1)
+ * dir = 1: lattice plane -> equal-area plane, dir = -1: back.
+ */
+function pentagonWarp(x: number, y: number, n: number, dir: 1 | -1): [number, number] {
+  const { em, ey } = SECT[sector(x, y)];
+  const u = (x * em[0] + y * em[1]) / R_IN, w = (x * ey[0] + y * ey[1]) / R_IN;
+  const s = 1 - w / S3, k = 5 * n * n;
+  const f = Math.sqrt(dir > 0
+    ? (s * n <= 1 ? 6 * n * n / (k + 1) : (k + 1 / (s * s)) / (k + 1))
+    : (s * s * (k + 1) <= 6 ? (k + 1) / (6 * n * n) : Math.max(k + 1 - 1 / (s * s), 0) / k));
+  const u2 = 1 + f * (u - 1), w2 = S3 + f * (w - S3);                // along the ray from X = (1, sqrt 3)
+  return [R_IN * (u2 * em[0] + w2 * ey[0]), R_IN * (u2 * em[1] + w2 * ey[1])];
+}
+
 // ------------------------------------------------------------------ barycentric helpers
 const [PA, PB, PC] = PLANAR;
 const DET_B = (PB[1] - PC[1]) * (PA[0] - PC[0]) + (PC[0] - PB[0]) * (PA[1] - PC[1]);
@@ -280,11 +301,34 @@ function globalKey(face: number, w: W3): string {
 
 export class HexGrid {
   readonly proj: Projection;
-  constructor(proj: Projection = new Projection()) { this.proj = proj; }
+  /** true: the 12 pentagons get the same area as the hexagons, see pentagonWarp. Default: they have 5/6 of it. */
+  readonly equalPentagons: boolean;
+  constructor(proj: Projection = new Projection(), opts: { equalPentagons?: boolean } = {}) {
+    this.proj = proj;
+    this.equalPentagons = opts.equalPentagons ?? false;
+  }
 
   static numCells(res: number) { return 10 * 4 ** res + 2; }
-  /** hexagon area in km^2 (the 12 pentagons have 5/6 of it) */
+  /** hexagon area in km^2 of the default grid (its 12 pentagons have 5/6 of it) */
   static cellAreaKm2(res: number) { return 4 * Math.PI * R_EARTH_KM ** 2 / (10 * 4 ** res); }
+  /** area of one cell in km^2 */
+  areaKm2(c: Cell): number {
+    if (this.equalPentagons) return 4 * Math.PI * R_EARTH_KM ** 2 / HexGrid.numCells(c.res);
+    return HexGrid.cellAreaKm2(c.res) * (this.isPentagon(c) ? 5 / 6 : 1);
+  }
+
+  /** unit vector -> face and lattice-plane coordinates at a resolution */
+  private toPlane(p: Vec3, res: number): { face: number; x: number; y: number } {
+    const r = this.proj.forward(p);
+    if (!this.equalPentagons) return r;
+    const [x, y] = pentagonWarp(r.x, r.y, 2 ** res, -1);
+    return { face: r.face, x, y };
+  }
+  /** face and lattice-plane coordinates at a resolution -> unit vector */
+  private toSphere(face: number, x: number, y: number, res: number): Vec3 {
+    if (this.equalPentagons) [x, y] = pentagonWarp(x, y, 2 ** res, 1);
+    return this.proj.inverse(face, x, y);
+  }
 
   /** canonical form: edge/vertex lattice points belong to the lowest face index that contains them */
   canonical(res: number, face: number, w: W3): Cell {
@@ -313,7 +357,7 @@ export class HexGrid {
   }
 
   vecToCell(p: Vec3, res: number): Cell {
-    const { face, x, y } = this.proj.forward(p);
+    const { face, x, y } = this.toPlane(p, res);
     return this.canonical(res, face, this.latticeRound(res, bary(x, y)));
   }
   lonLatToCell(ll: LonLat, res: number): Cell { return this.vecToCell(lonLatToVec(ll), res); }
@@ -323,7 +367,7 @@ export class HexGrid {
   cellToVec(c: Cell): Vec3 {
     const n = 2 ** c.res, w = this.weights(c);
     const [x, y] = fromBary(w[0] / n, w[1] / n, w[2] / n);
-    return this.proj.inverse(c.face, x, y);
+    return this.toSphere(c.face, x, y, c.res);
   }
   cellToLonLat(c: Cell): LonLat { return vecToLonLat(this.cellToVec(c)); }
 
@@ -367,7 +411,7 @@ export class HexGrid {
     const planar = (w: W3, div: number): [number, number] => fromBary(w[0] / div, w[1] / div, w[2] / div);
     const inv = (face: number, xy: [number, number], key?: string): Vec3 => {
       if (key && cache) { const hit = cache.get(key); if (hit) return hit; }
-      const v = this.proj.inverse(face, xy[0], xy[1]);
+      const v = this.toSphere(face, xy[0], xy[1], c.res);
       if (key && cache) cache.set(key, v);
       return v;
     };
@@ -404,7 +448,7 @@ export class HexGrid {
     const inv = (s0: number, s1: number, div: number, key: string | null): Vec3 => {
       if (key !== null && cache) { const hit = cache.get(key); if (hit) return hit; }
       const [x, y] = fromBary(s0 / div, s1 / div, 1 - s0 / div - s1 / div);
-      const v = this.proj.inverse(f, x, y);
+      const v = this.toSphere(f, x, y, c.res);
       if (key !== null && cache) cache.set(key, v);
       return v;
     };
@@ -445,19 +489,34 @@ export class HexGrid {
    * Children at res + 1 with the share of each child's area that lies inside this cell:
    * the centre child (same centre) lies fully inside, the 6 (pentagon: 5) children on the edges exactly half.
    * Area-weighted parent mean = sum(weight * childArea * value) / sum(weight * childArea).
+   * With equalPentagons the halves are only approximate, see cellToParents.
    */
   cellToChildren(c: Cell): { cell: Cell; weight: number }[] {
     const centre = this.canonical(c.res + 1, c.face, this.weights(c).map(x => 2 * x) as W3);
-    return [{ cell: centre, weight: 1 }, ...this.neighbors(centre).map(cell => ({ cell, weight: 0.5 }))];
+    const key = cellKey(c);
+    const share = (child: Cell) => (this.equalPentagons ? this.cellToParents(child).find(p => cellKey(p.cell) === key)!.weight : 0.5);
+    return [{ cell: centre, weight: 1 }, ...this.neighbors(centre).map(cell => ({ cell, weight: share(cell) }))];
   }
 
-  /** Parents at res - 1 with the share of this cell's area inside each: one parent (1) or two (0.5 each). */
+  /**
+   * Parents at res - 1 with the share of this cell's area inside each: one parent (1) or two (0.5 each).
+   * With equalPentagons the grid of each resolution is shifted a little, so 0.5 is approximate (see README), and a
+   * cell between a pentagon and a hexagon lies with 3n^2 / (5n^2 + 1) of its area in the pentagon (n = 2^(res - 1)).
+   */
   cellToParents(c: Cell): { cell: Cell; weight: number }[] {
     const w = this.weights(c);
     const odd = [0, 1, 2].filter(x => w[x] % 2 !== 0);
     if (odd.length === 0) return [{ cell: this.canonical(c.res - 1, c.face, w.map(x => x / 2) as W3), weight: 1 }];
     const d: W3 = [0, 0, 0]; d[odd[0]] = 1; d[odd[1]] = -1;      // c = (p1 + p2) / 2 with p2 - p1 = 2d
-    return [-1, 1].map(s => ({ cell: this.canonical(c.res - 1, c.face, w.map((x, k) => (x + s * d[k]) / 2) as W3), weight: 0.5 }));
+    const parents = [-1, 1].map(s => ({ cell: this.canonical(c.res - 1, c.face, w.map((x, k) => (x + s * d[k]) / 2) as W3), weight: 0.5 }));
+    if (this.equalPentagons) {
+      const pent = parents.map(p => this.isPentagon(p.cell));
+      if (pent[0] !== pent[1]) {
+        const n = 2 ** (c.res - 1), wp = 3 * n * n / (5 * n * n + 1);
+        parents.forEach((p, k) => { p.weight = pent[k] ? wp : 1 - wp; });
+      }
+    }
+    return parents;
   }
 
   /** the 6 (pentagon: 5) neighbouring cells */
@@ -489,6 +548,88 @@ export class HexGrid {
     }
     return [...out.values()];
   }
+
+  /** cells by grid distance from c: [[c], its neighbours, ...] up to distance k (breadth-first, so it works across faces and pentagons) */
+  private diskLayers(c: Cell, k: number): Cell[][] {
+    const seen = new Set([cellKey(c)]), layers = [[c]];
+    for (let d = 0; d < k; d++) {
+      const next: Cell[] = [];
+      for (const a of layers[d]) for (const m of this.neighbors(a)) { const key = cellKey(m); if (!seen.has(key)) { seen.add(key); next.push(m); } }
+      if (!next.length) break;
+      layers.push(next);
+    }
+    return layers;
+  }
+  /** all cells within k grid steps of c, nearest first (k = 0: only c). Away from pentagons these are 3k(k+1) + 1 cells. */
+  gridDisk(c: Cell, k: number): Cell[] { return this.diskLayers(c, k).flat(); }
+  /** the cells exactly k grid steps from c (6k cells away from pentagons) */
+  gridRing(c: Cell, k: number): Cell[] { return this.diskLayers(c, k)[k] ?? []; }
+
+  /**
+   * Cells whose centre lies inside a polygon. `polygon` is a list of rings of WGS84 [lon, lat] as in GeoJSON: the
+   * outline first, then holes; the closing point is optional. Edges are straight lines in lon/lat. A polygon across
+   * the antimeridian needs continuous longitudes (170 -> 190), or has to be split at +-180.
+   */
+  polygonToCells(polygon: LonLat[][], res: number): Cell[] {
+    // edges of all rings, with an index by latitude band for the ray casting
+    const E: number[] = [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const ring of polygon) {
+      if (ring.length < 3) continue;
+      for (let k = 0; k < ring.length; k++) {
+        const a = ring[k], b = ring[(k + 1) % ring.length];
+        if (a[0] === b[0] && a[1] === b[1]) continue;
+        E.push(a[0], a[1], b[0], b[1]);
+        minX = Math.min(minX, a[0]); maxX = Math.max(maxX, a[0]); minY = Math.min(minY, a[1]); maxY = Math.max(maxY, a[1]);
+      }
+    }
+    const nE = E.length / 4;
+    if (nE < 3) return [];
+    const nb = Math.min(4096, nE), bandH = (maxY - minY) / nb || 1;
+    const band = (y: number) => Math.max(0, Math.min(nb - 1, Math.floor((y - minY) / bandH)));
+    const bands: number[][] = Array.from({ length: nb }, () => []);
+    for (let e = 0; e < nE; e++) {
+      const b0 = band(Math.min(E[4 * e + 1], E[4 * e + 3])), b1 = band(Math.max(E[4 * e + 1], E[4 * e + 3]));
+      for (let b = b0; b <= b1; b++) bands[b].push(4 * e);
+    }
+    const inside = ([lon, y]: LonLat): boolean => {
+      if (y < minY || y > maxY) return false;
+      const list = bands[band(y)];
+      for (let t = Math.ceil((minX - lon) / 360); lon + 360 * t <= maxX; t++) {      // the polygon may use longitudes beyond +-180
+        const x = lon + 360 * t;
+        let odd = false;
+        for (const e of list) {
+          const y1 = E[e + 1], y2 = E[e + 3];
+          if ((y1 > y) !== (y2 > y) && x < E[e] + (E[e + 2] - E[e]) * (y - y1) / (y2 - y1)) odd = !odd;
+        }
+        if (odd) return true;
+      }
+      return false;
+    };
+    // seeds: the cells along the outline, sampled every quarter of a cell edge. From them the search walks through
+    // every cell that is on the outline or has its centre inside, which reaches all cells with their centre inside.
+    const stepDeg = Math.sqrt(2 * 4 * Math.PI / (10 * 4 ** res) / (3 * Math.sqrt(3))) / 4 / DEG;
+    const seen = new Set<string>(), onOutline = new Set<string>(), queue: Cell[] = [];
+    for (let e = 0; e < 4 * nE; e += 4) {
+      const dx = E[e + 2] - E[e], dy = E[e + 3] - E[e + 1];
+      const cosLat = E[e + 1] * E[e + 3] <= 0 ? 1 : Math.cos(Math.min(Math.abs(E[e + 1]), Math.abs(E[e + 3])) * DEG);
+      const n = Math.max(1, Math.ceil(Math.hypot(cosLat * dx, dy) / stepDeg));
+      for (let s = 0; s < n; s++) {
+        const c = this.lonLatToCell([E[e] + dx * s / n, E[e + 1] + dy * s / n], res), key = cellKey(c);
+        onOutline.add(key);
+        if (!seen.has(key)) { seen.add(key); queue.push(c); }
+      }
+    }
+    const out: Cell[] = [];
+    while (queue.length) {
+      const c = queue.pop()!;
+      const isIn = inside(this.cellToLonLat(c));
+      if (isIn) out.push(c);
+      if (!isIn && !onOutline.has(cellKey(c))) continue;
+      for (const m of this.neighbors(c)) { const key = cellKey(m); if (!seen.has(key)) { seen.add(key); queue.push(m); } }
+    }
+    return out;
+  }
 }
 
 export function cellKey(c: Cell): string { return `${c.res}/${c.face}/${c.i}/${c.j}`; }
@@ -515,6 +656,15 @@ export const getResolution = (id: string): number => idToCell(id).res;
 export const isPentagon = (id: string): boolean => GRID.isPentagon(idToCell(id));
 /** the 6 (pentagon: 5) neighbouring cells */
 export const cellNeighbors = (id: string): string[] => GRID.neighbors(idToCell(id)).map(cellToId);
+/** all cells within k grid steps, nearest first (k = 0: the cell itself); 3k(k+1) + 1 cells away from pentagons */
+export const gridDisk = (id: string, k: number): string[] => GRID.gridDisk(idToCell(id), k).map(cellToId);
+/** the cells exactly k grid steps away (6k cells away from pentagons) */
+export const gridRing = (id: string, k: number): string[] => GRID.gridRing(idToCell(id), k).map(cellToId);
+/**
+ * Cells whose centre lies inside a polygon: rings of [lon, lat] as in GeoJSON (outline first, then holes), edges
+ * straight in lon/lat. Across the antimeridian use continuous longitudes (170 -> 190) or split the polygon at +-180.
+ */
+export const polygonToCells = (polygon: LonLat[][], res: number): string[] => GRID.polygonToCells(polygon, res).map(cellToId);
 /** children at res + 1 with the share of each child's area inside this cell (centre child 1, edge children 0.5) */
 export const cellToChildren = (id: string) => GRID.cellToChildren(idToCell(id)).map(({ cell, weight }) => ({ id: cellToId(cell), weight }));
 /** parents at res - 1 with the share of this cell's area inside each (one parent: 1, two parents: 0.5 each) */

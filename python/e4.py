@@ -264,9 +264,48 @@ def from_bary(b):
     return b @ PLANAR
 
 
+class PentagonWarp:
+    """Optional: gives the 12 pentagons the same area as the hexagons of one resolution (n = 2**res).
+
+    In the face plane a pentagon has 5/6 of a hexagon's area. This wraps a projection with a map of the face plane
+    onto itself. Each third of a face (the part nearest to one vertex X) is mapped onto itself along the rays from X.
+    With s = 0 at X and s = 1 on the far side (face centre to edge midpoints), the pentagon is s <= 1/n, and
+        s'^2 = 6 n^2 s^2 / (5 n^2 + 1)          inside the pentagon  (areas times 6/5 a)
+        s'^2 = (5 n^2 s^2 + 1) / (5 n^2 + 1)    outside              (areas times a),   a = 5 n^2 / (5 n^2 + 1)
+    The scaling is constant outside the pentagon, so every cell, hexagon or pentagon, gets exactly the area
+    4 pi / (10 n^2 + 2). The map depends on the resolution, so the cells of two resolutions no longer line up exactly.
+    """
+
+    def __init__(self, proj, n):
+        self.p, self.n, self.flow = proj, n, proj.flow
+
+    def warp(self, xy, direction):
+        """direction +1: lattice plane -> equal-area plane, -1: back"""
+        xy = np.atleast_2d(xy)
+        sect = self.p._sector_planar(xy)
+        _, _, em, ey = self.p._frames(sect)
+        u, w = (xy * em).sum(1) / R_IN, (xy * ey).sum(1) / R_IN
+        s = 1 - w / np.sqrt(3)
+        n2, k, inv_s2 = self.n ** 2, 5 * self.n ** 2, 1 / np.maximum(s, 1e-150) ** 2
+        if direction > 0:
+            f = np.sqrt(np.where(s * self.n <= 1, 6 * n2 / (k + 1), (k + inv_s2) / (k + 1)))
+        else:
+            f = np.sqrt(np.where(s * s * (k + 1) <= 6, (k + 1) / (6 * n2), np.maximum(k + 1 - inv_s2, 0) / k))
+        u, w = 1 + f * (u - 1), np.sqrt(3) + f * (w - np.sqrt(3))     # along the ray from X = (1, sqrt 3)
+        return R_IN * (u[:, None] * em + w[:, None] * ey)
+
+    def forward(self, xyz):
+        face, xy = self.p.forward(xyz)
+        return face, self.warp(xy, -1)
+
+    def inverse(self, face, xy):
+        return self.p.inverse(face, self.warp(xy, +1))
+
+
 class HexGrid:
-    def __init__(self, proj, res):
-        self.p, self.res, self.n = proj, res, 2 ** res
+    def __init__(self, proj, res, equal_pentagons=False):
+        self.res, self.n = res, 2 ** res
+        self.p = PentagonWarp(proj, self.n) if equal_pentagons else proj
 
     def n_cells(self):
         return 10 * self.n ** 2 + 2

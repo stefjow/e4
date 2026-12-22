@@ -1,0 +1,3 @@
+18831 cells, 166s, grid has 163842 cells, nominal area 3113.16 km2
+E4 res 7 apex:M              n= 18831  area mean    3113.19 km2  min/max 0.9995/1.0000  |  elong median 1.153 p90 1.225 max 1.261  |  IPQ median 0.900 p10 0.892
+pentagons sampled: 0 []

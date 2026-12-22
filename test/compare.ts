@@ -87,6 +87,24 @@ for (const [res, key, dens] of [[6, '6', 1], [6, '6pent', 1], [6, '6d3', 3], [6,
   check(`boundary ${key}`, nOk && eR < 1e-12, eR.toExponential(2));
 }
 
+// optional equal-area pentagons vs python: cells of random points, of the 12 vertices and of points next to a vertex
+{
+  const ge = new HexGrid(proj, { equalPentagons: true });
+  for (const res of [2, 6, 13]) {
+    const R = ref.equal_pentagons[res];
+    let eC = 0, eR = 0, nOk = true;
+    (R.points as Vec3[]).forEach((p, k) => {
+      const c = ge.vecToCell(p, res);
+      eC = Math.max(eC, maxAbs(ge.cellToVec(c), R.center[k]));
+      if (k < 200) return;
+      const ring = R.rings[k - 200] as Vec3[], ts = ge.cellToBoundaryVec(c, 2);
+      nOk &&= ts.length === ring.length;
+      for (const v of ring) eR = Math.max(eR, Math.min(...ts.map(t => maxAbs(t, v))));
+    });
+    check(`equal pentagons res ${res} vs python`, nOk && eC < 1e-12 && eR < 1e-12, `centre ${eC.toExponential(2)}, ring ${eR.toExponential(2)}`);
+  }
+}
+
 // neighbours: symmetric, 6 (pentagon 5), and the shared edge exists
 let symOk = true, countOk = true;
 const rnd = (() => { let s = 7; return () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648); })();

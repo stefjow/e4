@@ -29,6 +29,14 @@ cedge = proj.inverse(np.array([0, 5, 7]), from_bary(np.array([[0, 20, 44], [3, 0
 ref['rings']['6edge_d3'] = [g.boundary(cc, dens=3).tolist() for cc in cedge]
 _, _, cv = g.point_to_cell(VERTS[:2])
 ref['rings']['6pent'] = [g.boundary(cc, dens=1).tolist() for cc in cv]
+# optional equal-area pentagons: cells of the same points, and rings at a vertex and next to it
+ref['equal_pentagons'] = {}
+for res in (2, 6, 13):
+    ge = HexGrid(proj, res, equal_pentagons=True)
+    near = proj.inverse(np.array([0, 3, 11]), from_bary(np.array([[2 ** res - 1, 1, 0], [1, 2 ** res - 2, 1], [0.4, 0.3, 2 ** res - 0.7]]) / 2.0 ** res))
+    pts = np.r_[v[:200], VERTS, near]
+    _, _, ce = ge.point_to_cell(pts)
+    ref['equal_pentagons'][res] = dict(points=pts.tolist(), center=ce.tolist(), rings=[ge.boundary(cc, dens=2).tolist() for cc in ce[200:]])
 # WGS84 lon/lat -> authalic sphere, with the poles, the equator and 45 degrees
 ll = np.c_[rng.uniform(-180, 180, 200), np.degrees(np.arcsin(rng.uniform(-1, 1, 200)))]
 ll = np.r_[ll, [[0, 90], [10, -90], [-120, 0], [16.37, 48.21], [77, 45], [-33, -45]]]
