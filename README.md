@@ -1,7 +1,6 @@
 # E4
 
-**A hexagon grid for the whole globe in which every cell has exactly the same area, and the cells are as round as
-that allows.**
+**A hexagon grid for the whole globe in which every hexagon has exactly the same area and stays close to round.**
 
 ![A5, ISEA4H and E4 over Austria, coloured by elongation](docs/comparison_austria.png)
 
@@ -59,8 +58,9 @@ far out at sea.
    latitudes differ by at most 0.128° (14 km), and shapes change by at most 0.2%.
 
 **Why not rounder?** Around each icosahedron vertex, the sphere's 360° have to fit into 300° of the flat net. For
-an equal-area map this forces an elongation of at least 6/5 near the vertex, falling to about 1.1 towards the face
-centre. So for exactly equal-area hexagons, about 1.15 is close to the floor.
+an equal-area map this forces an elongation of at least 6/5 at the vertex, so E4's maximum of 1.21 is close to the
+lowest possible one. Towards the face centre the elongation falls to about 1.05. For the typical value of 1.16 there is
+no such proof, only the observation that fits with more coefficients did not lower it (`python/results/`).
 
 ## Resolutions and hierarchy
 
@@ -90,6 +90,8 @@ exactly ½ (the projection is the same at every resolution), aggregation from on
 ```
 parent value (area-weighted) = (centre child + ½ · Σ edge children) / 4
 ```
+
+A pentagon's centre child is a pentagon too, with 5/6 of the area: `(5/6 · centre child + ½ · Σ edge children) / (10/3)`.
 
 `cellToChildren` / `cellToParents` return the cells together with these weights.
 
@@ -124,15 +126,18 @@ lines in lon/lat. A polygon across the antimeridian needs continuous longitudes 
 `(i, j, 2^res − i − j)` are the cell centre's lattice coordinates on icosahedron face `face`. A centre on a face edge
 or vertex belongs to the lowest face index that contains it.
 
-Point → cell takes about 6 µs and a cell boundary about 15 µs (Node 26).
+Invalid input (a latitude beyond ±90°, a resolution outside 0–26, a string that is not a cell id) throws a `RangeError`.
+Cells at resolution 0 have no parents and cells at resolution 26 no children; both return an empty list.
+
+Point → cell takes about 2 µs and a cell boundary about 15 µs (Node 26, laptop).
 
 ## Pentagons
 
-By default the 12 pentagons have 5/6 of the hexagon area, as in every ISEA grid. `new HexGrid(undefined, { equalPentagons: true })`
+By default the 12 pentagons have 5/6 of the hexagon area, as in every ISEA hexagon grid. `new HexGrid(undefined, { equalPentagons: true })`
 gives all `10·4^r + 2` cells of a resolution exactly the same area instead. It moves every point along the ray from
 the nearest icosahedron vertex, so that each pentagon grows by 6/5 and everything else shrinks by the same factor
 `5n²/(5n²+1)` (`pentagonWarp` in `src/e4.ts`). This is off by default because the shift depends on the resolution, so
-the levels no longer stack exactly (measured by `test/pentagons.ts`, default grid in brackets):
+the levels no longer stack exactly (measured by `test/pentagons.ts`):
 
 | | equal pentagons | default |
 |---|---|---|
@@ -144,7 +149,8 @@ the levels no longer stack exactly (measured by `test/pentagons.ts`, default gri
 | points that fall into a different cell than in the default grid | 0.15 % (res 6), 0.02 % (res 9) | |
 
 With the option, `cellToChildren` and `cellToParents` still return ½ for the split cells (and `3n²/(5n²+1)` ≈ 0.6
-between a pentagon and its edge children), which is then an approximation.
+between a pentagon and its edge children), which is then an approximation. The cell ids do not record the option, so
+do not mix ids from the two variants.
 
 ## Demo
 

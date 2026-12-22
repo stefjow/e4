@@ -25,6 +25,15 @@ export const ORIENTATION = { lat: 32.897875, lon: 17.200689, az: 15.32087 };
 /** Authalic Earth radius (km): sphere with the same area as WGS84. */
 export const R_EARTH_KM = 6371.0072;
 
+/** Finest resolution: i and j have 27 bits each in the cell id. */
+export const MAX_RES = 26;
+function checkRes(res: number): void {
+  if (!Number.isInteger(res) || res < 0 || res > MAX_RES) throw new RangeError(`resolution must be an integer from 0 to ${MAX_RES}, got ${res}`);
+}
+function checkLonLat([lon, lat]: LonLat): void {
+  if (!Number.isFinite(lon) || !(lat >= -90 && lat <= 90)) throw new RangeError(`invalid [lon, lat]: [${lon}, ${lat}]`);
+}
+
 // ------------------------------------------------------------------ vector helpers
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -357,10 +366,12 @@ export class HexGrid {
   }
 
   vecToCell(p: Vec3, res: number): Cell {
+    checkRes(res);
     const { face, x, y } = this.toPlane(p, res);
     return this.canonical(res, face, this.latticeRound(res, bary(x, y)));
   }
-  lonLatToCell(ll: LonLat, res: number): Cell { return this.vecToCell(lonLatToVec(ll), res); }
+  /** throws a RangeError if the latitude is outside -90..90 or res is not an integer from 0 to 26 */
+  lonLatToCell(ll: LonLat, res: number): Cell { checkLonLat(ll); return this.vecToCell(lonLatToVec(ll), res); }
 
   private weights(c: Cell): W3 { return [c.i, c.j, 2 ** c.res - c.i - c.j]; }
 
@@ -489,9 +500,10 @@ export class HexGrid {
    * Children at res + 1 with the share of each child's area that lies inside this cell:
    * the centre child (same centre) lies fully inside, the 6 (pentagon: 5) children on the edges exactly half.
    * Area-weighted parent mean = sum(weight * childArea * value) / sum(weight * childArea).
-   * With equalPentagons the halves are only approximate, see cellToParents.
+   * With equalPentagons the halves are only approximate, see cellToParents. Empty at the finest resolution.
    */
   cellToChildren(c: Cell): { cell: Cell; weight: number }[] {
+    if (c.res >= MAX_RES) return [];
     const centre = this.canonical(c.res + 1, c.face, this.weights(c).map(x => 2 * x) as W3);
     const key = cellKey(c);
     const share = (child: Cell) => (this.equalPentagons ? this.cellToParents(child).find(p => cellKey(p.cell) === key)!.weight : 0.5);
@@ -502,8 +514,10 @@ export class HexGrid {
    * Parents at res - 1 with the share of this cell's area inside each: one parent (1) or two (0.5 each).
    * With equalPentagons the grid of each resolution is shifted a little, so 0.5 is approximate (see README), and a
    * cell between a pentagon and a hexagon lies with 3n^2 / (5n^2 + 1) of its area in the pentagon (n = 2^(res - 1)).
+   * Empty at resolution 0.
    */
   cellToParents(c: Cell): { cell: Cell; weight: number }[] {
+    if (c.res === 0) return [];
     const w = this.weights(c);
     const odd = [0, 1, 2].filter(x => w[x] % 2 !== 0);
     if (odd.length === 0) return [{ cell: this.canonical(c.res - 1, c.face, w.map(x => x / 2) as W3), weight: 1 }];
@@ -551,6 +565,7 @@ export class HexGrid {
 
   /** cells by grid distance from c: [[c], its neighbours, ...] up to distance k (breadth-first, so it works across faces and pentagons) */
   private diskLayers(c: Cell, k: number): Cell[][] {
+    if (!Number.isInteger(k) || k < 0) throw new RangeError(`k must be an integer >= 0, got ${k}`);
     const seen = new Set([cellKey(c)]), layers = [[c]];
     for (let d = 0; d < k; d++) {
       const next: Cell[] = [];
@@ -571,6 +586,8 @@ export class HexGrid {
    * the antimeridian needs continuous longitudes (170 -> 190), or has to be split at +-180.
    */
   polygonToCells(polygon: LonLat[][], res: number): Cell[] {
+    checkRes(res);
+    for (const ring of polygon) ring.forEach(checkLonLat);
     // edges of all rings, with an index by latitude band for the ray casting
     const E: number[] = [];
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -639,9 +656,18 @@ export function cellToId(c: Cell): string {
   const v = (BigInt(c.res) << 59n) | (BigInt(c.face) << 54n) | (BigInt(c.i) << 27n) | BigInt(c.j);
   return v.toString(16).padStart(16, '0');
 }
+/** throws a RangeError if the string is not the id of an existing cell */
 export function idToCell(id: string): Cell {
-  const v = BigInt('0x' + id), m = (1n << 27n) - 1n;
-  return { res: Number(v >> 59n), face: Number((v >> 54n) & 31n), i: Number((v >> 27n) & m), j: Number(v & m) };
+  if (/^[0-9a-f]{16}$/i.test(id)) {
+    const v = BigInt('0x' + id), m = (1n << 27n) - 1n;
+    const c = { res: Number(v >> 59n), face: Number((v >> 54n) & 31n), i: Number((v >> 27n) & m), j: Number(v & m) };
+    const k = 2 ** c.res - c.i - c.j;
+    if (c.res <= MAX_RES && c.face < 20 && k >= 0) {
+      // a cell on a face edge has only one valid id, the one on the lowest face
+      if ((c.i > 0 && c.j > 0 && k > 0) || GRID.canonical(c.res, c.face, [c.i, c.j, k]).face === c.face) return c;
+    }
+  }
+  throw new RangeError(`not an E4 cell id: ${id}`);
 }
 
 // ------------------------------------------------------------------ functional API on 64-bit hex ids

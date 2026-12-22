@@ -50,7 +50,8 @@ button:hover { border-color: var(--accent); color: var(--accent); }
 #info code { font-family: var(--mono); color: var(--accent); }
 #info b { color: var(--ink); }
 .maplibregl-ctrl-attrib { background: #0a1014bf !important; color: var(--muted); }
-.maplibregl-ctrl-attrib a { color: var(--muted); }
+.maplibregl-ctrl-attrib.maplibregl-compact, .maplibregl-ctrl-attrib a { color: var(--muted); }
+.maplibregl-ctrl-attrib-button { filter: invert(0.7); }
 
 .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; color: var(--muted); }

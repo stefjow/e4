@@ -1,7 +1,7 @@
 // Headless screenshots via the Chrome DevTools Protocol: node demo/shot.mjs <url> <out.png> [js-to-run-after-load] [js-probe]
 // Waits until the viewer reports a finished cover (window.gridStatus) and the map is idle.
 import { spawn } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -50,4 +50,7 @@ const shot = await send('Page.captureScreenshot', { format: 'png' });
 writeFileSync(out, Buffer.from(shot.result.data, 'base64'));
 console.log('wrote', out);
 if (probe) console.log('probe', JSON.stringify(await evaluate(probe)));
-ws.close(); chrome.kill();
+ws.close();
+const closed = new Promise(r => chrome.on('exit', r));
+chrome.kill(); await closed;
+rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

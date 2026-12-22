@@ -96,6 +96,24 @@ function distances(c: Cell, k: number): Map<string, number> {
       if (!ok || res === 6) check(`polygon res ${res}: ${name}`, ok, `${got.length} cells (brute force ${want.size})`);
     }
   }
+  // random shapes: spiky stars, self-intersecting rings, strips from pole to pole, some with a hole
+  {
+    const rnd = (() => { let s = 99; return () => ((s = (s * 48271) % 2147483647) / 2147483647); })();
+    const cells = allCells(4), centres = cells.map(c => g.cellToLonLat(c));
+    let bad = 0, total = 0;
+    for (let t = 0; t < 600; t++) {
+      const cx = rnd() * 360 - 180, cy = rnd() * 160 - 80, size = 2 + 25 * rnd() * rnd(), m = 3 + Math.floor(rnd() * 10);
+      const at = (x: number, y: number): LonLat => [cx + x, Math.max(-90, Math.min(90, cy + y))];
+      const ring: LonLat[] = t % 3 === 0 ? Array.from({ length: m }, (_, k) => { const r = size * (0.1 + 0.9 * rnd()), a = 2 * Math.PI * k / m; return at(r * Math.cos(a), r * Math.sin(a)); })
+        : t % 3 === 1 ? Array.from({ length: m }, () => at((rnd() - 0.5) * 2 * size, (rnd() - 0.5) * 2 * size))
+        : [[cx, -90], [cx + size, -90], [cx + size, 90], [cx, 90]];
+      const poly = rnd() < 0.3 ? [ring, ring.map(([x, y]): LonLat => [cx + (x - cx) / 2, cy + (y - cy) / 2])] : [ring];
+      const want = new Set(cells.filter((_, k) => inside(poly, centres[k])).map(cellKey)), got = g.polygonToCells(poly, 4).map(cellKey);
+      total += want.size;
+      if (got.length !== want.size || !got.every(k => want.has(k))) bad++;
+    }
+    check('600 random polygons res 4', bad === 0, `${total} cells, ${bad} mismatches`);
+  }
   // functional API and cell count vs area: a 10 x 8 degree box at resolution 8
   const box: LonLat[][] = [[[5, 44], [15, 44], [15, 52], [5, 52]]];
   const t0 = performance.now();
@@ -108,5 +126,25 @@ function distances(c: Cell, k: number): Map<string, number> {
   check('cell count matches the polygon area', Math.abs(ids.length / expect - 1) < 0.01 && e4.getResolution(ids[0]) === 8, `${ids.length} cells, area / cell area = ${expect.toFixed(1)}, ${ms.toFixed(0)} ms`);
   const d = e4.gridDisk(ids[0], 2);
   check('functional gridDisk / gridRing', d.length === 19 && d[0] === ids[0] && e4.gridRing(ids[0], 2).length === 12 && e4.gridRing(ids[0], 2).every(x => d.includes(x)));
+}
+
+// ---- invalid input
+{
+  const throws = (f: () => unknown) => { try { f(); return false; } catch (e) { return e instanceof RangeError; } };
+  const id = e4.lonLatToCell([16.37, 48.21], 5), box: LonLat[][] = [[[5, 44], [15, 44], [15, 52]]];
+  check('invalid points and resolutions throw a RangeError', ([[0, 91], [0, -90.1], [0, NaN], [Infinity, 0]] as LonLat[]).every(p => throws(() => e4.lonLatToCell(p, 5)))
+    && [-1, 27, 3.5, NaN].every(r => throws(() => e4.lonLatToCell([16, 48], r)) && throws(() => e4.polygonToCells(box, r))) && throws(() => e4.polygonToCells([[[0, 0], [NaN, 1], [1, 1]]], 5)));
+  check('invalid ids and distances throw a RangeError', ['', 'zzzz', id.slice(1), `0${id}`, 'ffffffffffffffff', e4.cellToId({ res: 5, face: 21, i: 1, j: 1 }), e4.cellToId({ res: 5, face: 3, i: 30, j: 3 })].every(x => throws(() => e4.cellToLonLat(x)))
+    && [-1, 1.5, NaN].every(k => throws(() => e4.gridDisk(id, k)) && throws(() => e4.gridRing(id, k))));
+  // on a face edge or vertex only one of the 2 or 5 ways to write the cell is an id
+  let idsOk = true;
+  for (const res of [0, 1, 2, 3]) {
+    const n = 2 ** res; let valid = 0;
+    for (let face = 0; face < 20; face++) for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) if (!throws(() => e4.idToCell(e4.cellToId({ res, face, i, j })))) valid++;
+    idsOk &&= valid === HexGrid.numCells(res) && allCells(res).every(c => cellKey(e4.idToCell(e4.cellToId(c))) === cellKey(c));
+  }
+  check('exactly one valid id per cell, res 0 to 3', idsOk);
+  check('poles, no parents at res 0, no children at res 26', !throws(() => e4.lonLatToCell([0, 90], 26)) && !throws(() => e4.lonLatToCell([0, -90], 0))
+    && e4.cellToParents(e4.lonLatToCell([0, 0], 0)).length === 0 && e4.cellToChildren(e4.lonLatToCell([0, 0], 26)).length === 0 && e4.cellToChildren(e4.lonLatToCell([0, 0], 25)).length === 7);
 }
 process.exit(failed ? 1 : 0);
